@@ -1,9 +1,9 @@
 
-/* МОС – Сливен | Връзка със Supabase */
+/* МОС – Сливен | Supabase Configuration */
 
 const MOS_CONFIG = {
   supabaseUrl: "https://yxjacpegrooryrsnbptv.supabase.co",
-  supabaseAnonKey: "ПОСТАВИ_ТУК_ПУБЛИЧНИЯ_КЛЮЧ",
+  supabaseAnonKey: "sb_publishable_SavU3vEukEZYZ4peMZmO0Q_rbQ9NSLZ",
   allowedDomain: "mossliven.com"
 };
 
@@ -16,12 +16,14 @@ const loginForm = document.getElementById("login-form");
 const loginMessage = document.getElementById("login-message");
 
 function isOrganizationEmail(email) {
-  const value = email.trim().toLowerCase();
-  return value.endsWith("@" + MOS_CONFIG.allowedDomain);
+  return email.trim().toLowerCase().endsWith(
+    "@" + MOS_CONFIG.allowedDomain
+  );
 }
 
 function showLoginMessage(message, isError = true) {
   if (!loginMessage) return;
+
   loginMessage.textContent = message;
   loginMessage.style.color = isError ? "#c0392b" : "#16803c";
 }
@@ -93,8 +95,10 @@ if (loginForm) {
 
     try {
       const profile = await signInWithEmail(email, password);
+
       showLoginMessage(
-        "Здравей, " + (profile.full_name || email) + "! Успешно влизане.",
+        "Здравей, " + (profile.full_name || email) +
+        "! Успешно влизане.",
         false
       );
     } catch (error) {
