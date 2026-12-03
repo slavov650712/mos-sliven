@@ -1,7 +1,7 @@
 
 /* =========================================
    МОС – СЛИВЕН
-   Основна система за вход и достъп
+   Основна система за вход, права и достъп
 ========================================= */
 
 const MOS_CONFIG = {
@@ -17,12 +17,35 @@ const supabaseClient = window.supabase.createClient(
 );
 
 // =========================================
-// ПРАВА ЗА ДОСТЪП
+// ТЕКУЩО СЪСТОЯНИЕ НА СИСТЕМАТА
 // =========================================
+
+const defaultPermissions = {
+  admin_panel_access: false,
+  staff_mail_access: false,
+  can_manage_news: false,
+  can_manage_events: false,
+  can_manage_initiatives: false,
+  can_manage_gallery: false,
+  can_manage_team: false,
+  can_manage_documents: false,
+  can_view_registrations: false,
+  can_manage_members: false,
+  can_view_notifications: false,
+  can_view_audit_log: false
+};
 
 window.MOS_ACCESS = {
   adminPanel: false,
-  staffMail: false
+  staffMail: false,
+  permissions: { ...defaultPermissions },
+  mailboxes: []
+};
+
+window.MOS_STATE = {
+  user: null,
+  profile: null,
+  loading: true
 };
 
 // =========================================
@@ -56,6 +79,21 @@ function showMessage(element, message, success = false) {
   element.style.color = success ? "#16803c" : "#c62828";
 }
 
+function resetAccess() {
+  window.MOS_ACCESS = {
+    adminPanel: false,
+    staffMail: false,
+    permissions: { ...defaultPermissions },
+    mailboxes: []
+  };
+
+  window.MOS_STATE = {
+    user: null,
+    profile: null,
+    loading: false
+  };
+}
+
 function showLoggedOutMenu() {
   if (loginNavLink) loginNavLink.hidden = false;
   if (userMenu) userMenu.hidden = true;
@@ -63,13 +101,10 @@ function showLoggedOutMenu() {
   if (adminPanelLink) adminPanelLink.hidden = true;
   if (staffMailLink) staffMailLink.hidden = true;
 
-  window.MOS_ACCESS = {
-    adminPanel: false,
-    staffMail: false
-  };
+  resetAccess();
 }
 
-function showLoggedInMenu(user, profile, permissions) {
+function showLoggedInMenu(user, profile, permissions, mailboxes) {
   if (loginNavLink) loginNavLink.hidden = true;
   if (userMenu) userMenu.hidden = false;
 
@@ -83,16 +118,24 @@ function showLoggedInMenu(user, profile, permissions) {
   }
 
   window.MOS_ACCESS = {
-    adminPanel: permissions.adminPanel,
-    staffMail: permissions.staffMail
+    adminPanel: permissions.admin_panel_access,
+    staffMail: permissions.staff_mail_access,
+    permissions,
+    mailboxes
+  };
+
+  window.MOS_STATE = {
+    user,
+    profile,
+    loading: false
   };
 
   if (adminPanelLink) {
-    adminPanelLink.hidden = !permissions.adminPanel;
+    adminPanelLink.hidden = !permissions.admin_panel_access;
   }
 
   if (staffMailLink) {
-    staffMailLink.hidden = !permissions.staffMail;
+    staffMailLink.hidden = !permissions.staff_mail_access;
   }
 }
 
@@ -129,69 +172,89 @@ async function getApprovedProfile(user) {
 }
 
 // =========================================
-// ЗАРЕЖДАНЕ НА ИНДИВИДУАЛНИТЕ ПРАВА
+// ЗАРЕЖДАНЕ НА ВСИЧКИ ИНДИВИДУАЛНИ ПРАВА
 // =========================================
 
 async function getUserPermissions(profile) {
-
-  // Главният администратор има пълен достъп.
   if (profile.role === "super_admin") {
-    return {
-      adminPanel: true,
-      staffMail: true
-    };
+    return { ...Object.fromEntries(
+      Object.keys(defaultPermissions).map(key => [key, true])
+    ) };
   }
 
-  // За всички останали достъпът е забранен,
-  // докато не бъде изрично разрешен.
-  const permissions = {
-    adminPanel: false,
-    staffMail: false
-  };
+  const permissions = { ...defaultPermissions };
 
-  /*
-    Предстои да създадем таблицата
-    mos_user_permissions в Supabase.
+  const { data, error } = await supabaseClient
+    .from("mos_user_permissions")
+    .select(`
+      admin_panel_access,
+      staff_mail_access,
+      can_manage_news,
+      can_manage_events,
+      can_manage_initiatives,
+      can_manage_gallery,
+      can_manage_team,
+      can_manage_documents,
+      can_view_registrations,
+      can_manage_members,
+      can_view_notifications,
+      can_view_audit_log
+    `)
+    .eq("user_id", profile.id)
+    .maybeSingle();
 
-    Тя ще съдържа:
-    - user_id
-    - admin_panel_access
-    - staff_mail_access
+  if (error) {
+    console.error("Грешка при зареждане на правата:", error.message);
+    return permissions;
+  }
 
-    Ако таблицата още не съществува,
-    достъпът остава забранен.
-  */
-
-  try {
-    const { data, error } = await supabaseClient
-      .from("mos_user_permissions")
-      .select("admin_panel_access, staff_mail_access")
-      .eq("user_id", profile.id)
-      .maybeSingle();
-
-    if (error) {
-      console.warn(
-        "Индивидуалните права още не са настроени:",
-        error.message
-      );
-
-      return permissions;
+  if (data) {
+    for (const key of Object.keys(defaultPermissions)) {
+      permissions[key] = data[key] === true;
     }
-
-    if (data) {
-      permissions.adminPanel =
-        data.admin_panel_access === true;
-
-      permissions.staffMail =
-        data.staff_mail_access === true;
-    }
-
-  } catch (error) {
-    console.error("Грешка при проверка на правата:", error);
   }
 
   return permissions;
 }
+
+// =========================================
+// ЗАРЕЖДАНЕ НА ДОСТЪПА ДО ПОЩИ
+// =========================================
+
+async function getMailboxPermissions(profile) {
+  if (profile.role === "super_admin") {
+    return [];
+  }
+
+  const { data, error } = await supabaseClient
+    .from("mos_mailbox_permissions")
+    .select("mailbox_id, can_read, can_send, can_manage")
+    .eq("user_id", profile.id);
+
+  if (error) {
+    console.error("Грешка при зареждане на пощите:", error.message);
+    return [];
+  }
+
+  return (data || []).map(item => ({
+    mailboxId: item.mailbox_id,
+    canRead: item.can_read === true,
+    canSend: item.can_send === true,
+    canManage: item.can_manage === true
+  }));
+}
+
+// =========================================
+// ПРОВЕРКА НА ПРАВО
+// =========================================
+
+window.MOS_HAS_PERMISSION = function(permissionName) {
+  if (window.MOS_STATE.profile?.role === "super_admin") {
+    return true;
+  }
+
+  return window.MOS_ACCESS.permissions?.[permissionName] === true;
+};
 
 // =========================================
 // ОБРАБОТКА НА ВЛЕЗЛИЯ ПОТРЕБИТЕЛ
@@ -203,12 +266,20 @@ async function handleAuthenticatedUser(user) {
     return;
   }
 
+  window.MOS_STATE.loading = true;
+
   try {
     const profile = await getApprovedProfile(user);
 
     const permissions = await getUserPermissions(profile);
+    const mailboxes = await getMailboxPermissions(profile);
 
-    showLoggedInMenu(user, profile, permissions);
+    showLoggedInMenu(
+      user,
+      profile,
+      permissions,
+      mailboxes
+    );
 
     showMessage(
       loginMessage,
@@ -234,7 +305,6 @@ async function handleAuthenticatedUser(user) {
 
 if (googleLoginButton) {
   googleLoginButton.addEventListener("click", async () => {
-
     showMessage(
       loginMessage,
       "Пренасочваме те към Google...",
@@ -263,7 +333,6 @@ if (googleLoginButton) {
 
 if (logoutButton) {
   logoutButton.addEventListener("click", async () => {
-
     const { error } = await supabaseClient.auth.signOut();
 
     if (error) {
@@ -288,7 +357,6 @@ if (logoutButton) {
 // =========================================
 
 async function checkExistingSession() {
-
   showLoggedOutMenu();
 
   const { data, error } =
@@ -307,15 +375,15 @@ async function checkExistingSession() {
 
 supabaseClient.auth.onAuthStateChange(
   (event, session) => {
-
     if (event === "SIGNED_OUT") {
       showLoggedOutMenu();
       return;
     }
 
-    if (event === "SIGNED_IN" && session?.user) {
-      // Изпълняваме проверката след приключване
-      // на текущото събитие за автентикация.
+    if (
+      (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") &&
+      session?.user
+    ) {
       setTimeout(() => {
         handleAuthenticatedUser(session.user);
       }, 0);
@@ -328,10 +396,7 @@ supabaseClient.auth.onAuthStateChange(
 // =========================================
 
 async function loadNews() {
-
-  const container =
-    document.getElementById("news-list");
-
+  const container = document.getElementById("news-list");
   if (!container) return;
 
   const { data, error } = await supabaseClient
@@ -348,32 +413,25 @@ async function loadNews() {
   container.replaceChildren();
 
   if (!data || data.length === 0) {
-    container.textContent =
-      "Все още няма публикувани новини.";
-
+    container.textContent = "Все още няма публикувани новини.";
     return;
   }
 
-  data.forEach((post) => {
-
+  data.forEach(post => {
     const article = document.createElement("article");
     const heading = document.createElement("h3");
     const paragraph = document.createElement("p");
 
     heading.textContent = post.title;
-
-    paragraph.textContent =
-      post.summary || post.content || "";
+    paragraph.textContent = post.summary || post.content || "";
 
     article.append(heading, paragraph);
 
     if (post.image_url) {
       const image = document.createElement("img");
-
       image.src = post.image_url;
       image.alt = post.title;
       image.loading = "lazy";
-
       article.prepend(image);
     }
 
@@ -386,10 +444,7 @@ async function loadNews() {
 // =========================================
 
 async function loadEvents() {
-
-  const container =
-    document.getElementById("events-list");
-
+  const container = document.getElementById("events-list");
   if (!container) return;
 
   const { data, error } = await supabaseClient
@@ -406,23 +461,18 @@ async function loadEvents() {
   container.replaceChildren();
 
   if (!data || data.length === 0) {
-    container.textContent =
-      "Все още няма публикувани събития.";
-
+    container.textContent = "Все още няма публикувани събития.";
     return;
   }
 
-  data.forEach((item) => {
-
+  data.forEach(item => {
     const article = document.createElement("article");
     const heading = document.createElement("h3");
     const description = document.createElement("p");
     const details = document.createElement("p");
 
     heading.textContent = item.title;
-
-    description.textContent =
-      item.description || "";
+    description.textContent = item.description || "";
 
     const date = item.event_date
       ? new Date(item.event_date).toLocaleString("bg-BG")
@@ -433,12 +483,7 @@ async function loadEvents() {
       item.location
     ].filter(Boolean).join(" • ");
 
-    article.append(
-      heading,
-      description,
-      details
-    );
-
+    article.append(heading, description, details);
     container.appendChild(article);
   });
 }
@@ -448,7 +493,5 @@ async function loadEvents() {
 // =========================================
 
 checkExistingSession();
-
 loadNews();
-
 loadEvents();
