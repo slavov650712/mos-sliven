@@ -8,183 +8,257 @@
   <meta name="theme-color" content="#102747">
   <title>МОС – Сливен | Младежки общински съвет</title>
   <link rel="stylesheet" href="styles.css">
+  <style>
+    [hidden] { display: none !important; }
+
+    .page-view {
+      min-height: 55vh;
+      animation: pageFade .25s ease;
+    }
+
+    @keyframes pageFade {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    #user-menu {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #logged-user-name {
+      font-weight: 600;
+      color: #102747;
+    }
+
+    #logout-button {
+      cursor: pointer;
+      border: 0;
+    }
+
+    @media (max-width: 900px) {
+      .header {
+        flex-wrap: wrap;
+      }
+      .navigation {
+        order: 3;
+        width: 100%;
+        overflow-x: auto;
+      }
+    }
+  </style>
 </head>
 <body>
 
 <header class="header">
-  <a class="brand" href="#начало">
+  <a class="brand" href="#начало" data-page="начало">
     <img src="assets/mos-logo.webp" alt="Лого на МОС – Сливен">
     <span>МОС <small>СЛИВЕН</small></span>
   </a>
 
-  <nav class="navigation">
-    <a href="#начало">Начало</a>
-    <a href="#за-нас">За нас</a>
-    <a href="#инициативи">Инициативи</a>
-    <a href="#новини">Новини</a>
-    <a href="#събития">Събития</a>
-    <a href="#екип">Екип</a>
-    <a href="#контакти">Контакти</a>
+  <nav class="navigation" aria-label="Основна навигация">
+    <a href="#начало" data-page="начало">Начало</a>
+    <a href="#за-нас" data-page="за-нас">За нас</a>
+    <a href="#инициативи" data-page="инициативи">Инициативи</a>
+    <a href="#новини" data-page="новини">Новини</a>
+    <a href="#събития" data-page="събития">Събития</a>
+    <a href="#екип" data-page="екип">Екип</a>
+    <a href="#контакти" data-page="контакти">Контакти</a>
   </nav>
 
-  <a class="login-button" href="#вход">Вход</a>
+  <a class="login-button" id="login-nav-link"
+     href="#вход" data-page="вход">Вход</a>
+
+  <div id="user-menu" hidden>
+    <span id="logged-user-name"></span>
+    <button type="button" class="login-button" id="logout-button">
+      Изход
+    </button>
+  </div>
 </header>
 
 <main>
-  <section class="hero" id="начало">
-    <div class="hero-content">
-      <p class="eyebrow">МЛАДЕЖКИ ОБЩИНСКИ СЪВЕТ – СЛИВЕН</p>
-      <h1>Промяната започва <span>с нас.</span></h1>
-      <p class="hero-description">
-        Даваме глас на младите хора, създаваме идеи и превръщаме
-        добрите инициативи в реални действия за нашия град.
+
+  <!-- НАЧАЛО -->
+  <section class="page-view" id="page-начало" data-view="начало">
+    <section class="hero" id="начало">
+      <div class="hero-content">
+        <p class="eyebrow">МЛАДЕЖКИ ОБЩИНСКИ СЪВЕТ – СЛИВЕН</p>
+        <h1>Промяната започва <span>с нас.</span></h1>
+        <p class="hero-description">
+          Даваме глас на младите хора, създаваме идеи и превръщаме
+          добрите инициативи в реални действия за нашия град.
+        </p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#за-нас" data-page="за-нас">Научи повече</a>
+          <a class="button button-outline" href="#инициативи" data-page="инициативи">Нашите инициативи</a>
+        </div>
+      </div>
+
+      <div class="hero-decoration">
+        <div class="decoration-circle"></div>
+        <div class="decoration-card">
+          <strong>МЛАДЕЖИ</strong>
+          <span>Идеи. Действия. Бъдеще.</span>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <!-- ЗА НАС -->
+  <section class="page-view" id="page-за-нас" data-view="за-нас" hidden>
+    <section class="section about">
+      <div class="section-heading">
+        <p class="eyebrow">КОИ СМЕ НИЕ</p>
+        <h2>За нас</h2>
+      </div>
+      <p class="section-intro">
+        Младежки общински съвет – Сливен е пространство за активни,
+        инициативни и ангажирани млади хора. Работим за по-добра
+        среда, повече възможности и по-силен младежки глас.
       </p>
-      <div class="hero-actions">
-        <a class="button button-primary" href="#за-нас">Научи повече</a>
-        <a class="button button-outline" href="#инициативи">Нашите инициативи</a>
+
+      <div class="feature-grid">
+        <article class="feature-card">
+          <span class="feature-number">01</span>
+          <h3>Активност</h3>
+          <p>Насърчаваме младите хора да участват в живота на общността.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-number">02</span>
+          <h3>Инициативност</h3>
+          <p>Подкрепяме смелите идеи и ги превръщаме в полезни проекти.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-number">03</span>
+          <h3>Общност</h3>
+          <p>Изграждаме връзки и работим заедно за бъдещето на Сливен.</p>
+        </article>
       </div>
-    </div>
+    </section>
+  </section>
 
-    <div class="hero-decoration">
-      <div class="decoration-circle"></div>
-      <div class="decoration-card">
-        <strong>МЛАДЕЖИ</strong>
-        <span>Идеи. Действия. Бъдеще.</span>
+  <!-- ИНИЦИАТИВИ -->
+  <section class="page-view" id="page-инициативи" data-view="инициативи" hidden>
+    <section class="section initiatives">
+      <div class="section-heading">
+        <p class="eyebrow">НАШИТЕ ДЕЙСТВИЯ</p>
+        <h2>Инициативи и проекти</h2>
       </div>
-    </div>
+      <div id="initiatives-list" class="empty-state">
+        <h3>Предстоят интересни неща!</h3>
+        <p>Тук ще представяме инициативите, проектите и кампаниите на съвета.</p>
+      </div>
+    </section>
   </section>
 
-  <section class="section about" id="за-нас">
-    <div class="section-heading">
-      <p class="eyebrow">КОИ СМЕ НИЕ</p>
-      <h2>За нас</h2>
-    </div>
-    <p class="section-intro">
-      Младежки общински съвет – Сливен е пространство за активни,
-      инициативни и ангажирани млади хора. Работим за по-добра
-      среда, повече възможности и по-силен младежки глас.
-    </p>
-
-    <div class="feature-grid">
-      <article class="feature-card">
-        <span class="feature-number">01</span>
-        <h3>Активност</h3>
-        <p>Насърчаваме младите хора да участват в живота на общността.</p>
-      </article>
-      <article class="feature-card">
-        <span class="feature-number">02</span>
-        <h3>Инициативност</h3>
-        <p>Подкрепяме смелите идеи и ги превръщаме в полезни проекти.</p>
-      </article>
-      <article class="feature-card">
-        <span class="feature-number">03</span>
-        <h3>Общност</h3>
-        <p>Изграждаме връзки и работим заедно за бъдещето на Сливен.</p>
-      </article>
-    </div>
+  <!-- НОВИНИ -->
+  <section class="page-view" id="page-новини" data-view="новини" hidden>
+    <section class="section news">
+      <div class="section-heading">
+        <p class="eyebrow">БЪДИ ИНФОРМИРАН</p>
+        <h2>Последни новини</h2>
+      </div>
+      <div id="news-list" class="empty-state">
+        <h3>Очаквайте новини</h3>
+        <p>Скоро тук ще откриете актуална информация за дейността ни.</p>
+      </div>
+    </section>
   </section>
 
-  <section class="section initiatives" id="инициативи">
-    <div class="section-heading">
-      <p class="eyebrow">НАШИТЕ ДЕЙСТВИЯ</p>
-      <h2>Инициативи и проекти</h2>
-    </div>
-    <div id="initiatives-list" class="empty-state">
-      <h3>Предстоят интересни неща!</h3>
-      <p>Тук ще представяме инициативите, проектите и кампаниите на съвета.</p>
-    </div>
+  <!-- СЪБИТИЯ -->
+  <section class="page-view" id="page-събития" data-view="събития" hidden>
+    <section class="section initiatives">
+      <div class="section-heading">
+        <p class="eyebrow">КАЛЕНДАР</p>
+        <h2>Предстоящи събития</h2>
+      </div>
+      <div id="events-list" class="empty-state">
+        <h3>Предстоящи събития</h3>
+        <p>Тук ще публикуваме информация за нашите събития.</p>
+      </div>
+    </section>
   </section>
 
-  <section class="section news" id="новини">
-    <div class="section-heading">
-      <p class="eyebrow">БЪДИ ИНФОРМИРАН</p>
-      <h2>Последни новини</h2>
-    </div>
-    <div id="news-list" class="empty-state">
-      <h3>Очаквайте новини</h3>
-      <p>Скоро тук ще откриете актуална информация за дейността ни.</p>
-    </div>
+  <!-- ЕКИП -->
+  <section class="page-view" id="page-екип" data-view="екип" hidden>
+    <section class="section team">
+      <div class="section-heading">
+        <p class="eyebrow">ХОРАТА ЗАД ИДЕИТЕ</p>
+        <h2>Нашият екип</h2>
+      </div>
+      <div class="empty-state">
+        <h3>Запознай се с екипа</h3>
+        <p>Предстои да представим членовете и ръководството на съвета.</p>
+      </div>
+    </section>
   </section>
 
-  <section class="section initiatives" id="събития">
-    <div class="section-heading">
-      <p class="eyebrow">КАЛЕНДАР</p>
-      <h2>Предстоящи събития</h2>
-    </div>
-    <div id="events-list" class="empty-state">
-      <h3>Предстоящи събития</h3>
-      <p>Тук ще публикуваме информация за нашите събития.</p>
-    </div>
+  <!-- КОНТАКТИ -->
+  <section class="page-view" id="page-контакти" data-view="контакти" hidden>
+    <section class="contact-section">
+      <p class="eyebrow">НЕКА БЪДЕМ ВРЪЗКА</p>
+      <h2>Имаш идея? Сподели я с нас.</h2>
+      <p>Заедно можем да направим Сливен по-добро място за младите хора.</p>
+      <a class="button button-primary" href="mailto:">Свържи се с нас</a>
+    </section>
   </section>
 
-  <section class="section team" id="екип">
-    <div class="section-heading">
-      <p class="eyebrow">ХОРАТА ЗАД ИДЕИТЕ</p>
-      <h2>Нашият екип</h2>
-    </div>
-    <div class="empty-state">
-      <h3>Запознай се с екипа</h3>
-      <p>Предстои да представим членовете и ръководството на съвета.</p>
-    </div>
+  <!-- ВХОД -->
+  <section class="page-view" id="page-вход" data-view="вход" hidden>
+    <section class="login-section" id="login-section">
+      <h2>Вход за членове</h2>
+      <p>Достъп до вътрешната система на МОС – Сливен.</p>
+
+      <form id="login-form">
+        <label for="email">Имейл</label>
+        <input id="email" type="email"
+          placeholder="ime@mossliven.com" required>
+
+        <label for="password">Парола</label>
+        <input id="password" type="password"
+          placeholder="Въведи паролата си" required>
+
+        <button class="button button-primary" type="submit">
+          Вход в системата
+        </button>
+
+        <button type="button" id="forgot-password"
+          class="button button-outline">
+          Забравена парола?
+        </button>
+
+        <button type="button" id="google-login"
+          class="button button-outline">
+          Вход с Google
+        </button>
+
+        <p id="login-message" role="status"></p>
+      </form>
+
+      <form id="reset-password-form" hidden>
+        <h3>Възстановяване на парола</h3>
+        <p>Въведи имейла, с който е регистриран профилът ти.</p>
+
+        <label for="reset-email">Имейл адрес</label>
+        <input id="reset-email" type="email"
+          placeholder="ime@mossliven.com" required>
+
+        <button class="button button-primary" type="submit">
+          Изпрати линк за възстановяване
+        </button>
+
+        <button type="button" id="cancel-reset"
+          class="button button-outline">
+          Назад към входа
+        </button>
+
+        <p id="reset-message" role="status"></p>
+      </form>
+    </section>
   </section>
 
-  <section class="contact-section" id="контакти">
-    <p class="eyebrow">НЕКА БЪДЕМ ВРЪЗКА</p>
-    <h2>Имаш идея? Сподели я с нас.</h2>
-    <p>Заедно можем да направим Сливен по-добро място за младите хора.</p>
-    <a class="button button-primary" href="mailto:">Свържи се с нас</a>
-  </section>
-
-  <section class="login-section" id="вход">
-    <h2>Вход за членове</h2>
-    <p>Достъп до вътрешната система на МОС – Сливен.</p>
-
-    <form id="login-form">
-      <label for="email">Имейл</label>
-      <input id="email" type="email"
-        placeholder="ime@mossliven.com" required>
-
-      <label for="password">Парола</label>
-      <input id="password" type="password"
-        placeholder="Въведи паролата си" required>
-
-      <button class="button button-primary" type="submit">
-        Вход в системата
-      </button>
-
-      <button type="button" id="forgot-password"
-        class="button button-outline">
-        Забравена парола?
-      </button>
-
-      <button type="button" id="google-login"
-        class="button button-outline">
-        Вход с Google
-      </button>
-
-      <p id="login-message" role="status"></p>
-    </form>
-
-    <form id="reset-password-form" hidden>
-      <h3>Възстановяване на парола</h3>
-      <p>Въведи имейла, с който е регистриран профилът ти.</p>
-
-      <label for="reset-email">Имейл адрес</label>
-      <input id="reset-email" type="email"
-        placeholder="ime@mossliven.com" required>
-
-      <button class="button button-primary" type="submit">
-        Изпрати линк за възстановяване
-      </button>
-
-      <button type="button" id="cancel-reset"
-        class="button button-outline">
-        Назад към входа
-      </button>
-
-      <p id="reset-message" role="status"></p>
-    </form>
-  </section>
 </main>
 
 <footer class="footer">
@@ -194,6 +268,54 @@
   </div>
   <p>© 2026 МОС – Сливен. Всички права запазени.</p>
 </footer>
+
+<script>
+  /* Навигация между отделните страници */
+  (function () {
+    const allowedPages = [
+      "начало", "за-нас", "инициативи",
+      "новини", "събития", "екип", "контакти", "вход"
+    ];
+
+    function showPage(page, updateHistory = true) {
+      if (!allowedPages.includes(page)) page = "начало";
+
+      document.querySelectorAll("[data-view]").forEach(section => {
+        section.hidden = section.dataset.view !== page;
+      });
+
+      document.querySelectorAll("[data-page]").forEach(link => {
+        if (link.dataset.page === page) {
+          link.setAttribute("aria-current", "page");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      });
+
+      if (updateHistory) {
+        history.pushState({ page }, "", "#" + encodeURIComponent(page));
+      }
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    document.addEventListener("click", event => {
+      const link = event.target.closest("[data-page]");
+      if (!link) return;
+
+      event.preventDefault();
+      showPage(link.dataset.page);
+    });
+
+    window.addEventListener("popstate", () => {
+      const page = decodeURIComponent(location.hash.slice(1));
+      showPage(page, false);
+    });
+
+    const initialPage = decodeURIComponent(location.hash.slice(1));
+    showPage(initialPage || "начало", false);
+  })();
+</script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
