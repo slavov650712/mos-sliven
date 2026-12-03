@@ -1,13 +1,10 @@
 
-/*
-  МОС – Сливен
-  Основна логика на сайта
+/* =========================================
+   МОС – СЛИВЕН
+   Основна система на уебсайта
+========================================= */
 
-  ВАЖНО:
-  Публичният anon ключ може да се използва в браузъра,
-  но никога не поставяй service_role ключ тук.
-*/
-
+// НАСТРОЙКИ – ЩЕ ГИ ПОПЪЛНИМ СЛЕДВАЩО
 const MOS_CONFIG = {
   supabaseUrl: "",
   supabaseAnonKey: "",
@@ -16,48 +13,62 @@ const MOS_CONFIG = {
 
 let supabaseClient = null;
 
-function initializeSupabase() {
-  const { supabaseUrl, supabaseAnonKey } = MOS_CONFIG;
+// Елементи от сайта
+const loginForm = document.getElementById("login-form");
+const loginMessage = document.getElementById("login-message");
 
-  if (!supabaseUrl || !supabaseAnonKey) {
-    console.info("Supabase все още не е конфигуриран.");
+// =========================================
+// СВЪРЗВАНЕ СЪС SUPABASE
+// =========================================
+
+function initializeSupabase() {
+  if (!MOS_CONFIG.supabaseUrl || !MOS_CONFIG.supabaseAnonKey) {
+    console.info("Supabase очаква настройване.");
     return;
   }
 
   if (!window.supabase) {
-    console.error("Библиотеката Supabase не е заредена.");
+    console.error("Supabase библиотеката не е заредена.");
     return;
   }
 
   supabaseClient = window.supabase.createClient(
-    supabaseUrl,
-    supabaseAnonKey
+    MOS_CONFIG.supabaseUrl,
+    MOS_CONFIG.supabaseAnonKey
   );
 
-  console.info("Връзката със Supabase е подготвена.");
+  console.info("Supabase е свързан успешно.");
 }
+
+// =========================================
+// ПРОВЕРКА НА СЛУЖЕБЕН ИМЕЙЛ
+// =========================================
 
 function isOrganizationEmail(email) {
   const domain = MOS_CONFIG.allowedDomain.trim().toLowerCase();
   const normalizedEmail = email.trim().toLowerCase();
 
-  if (!domain) {
-    return false;
-  }
+  if (!domain) return false;
 
   return normalizedEmail.endsWith("@" + domain);
 }
 
+// =========================================
+// ВХОД В СИСТЕМАТА
+// =========================================
+
 async function signInWithEmail(email, password) {
   if (!supabaseClient) {
-    alert("Системата за вход все още не е настроена.");
+    showLoginMessage("Системата все още не е конфигурирана.");
     return;
   }
 
   if (!isOrganizationEmail(email)) {
-    alert("Използвай служебния си имейл адрес.");
+    showLoginMessage("Използвай одобрен служебен имейл адрес.");
     return;
   }
+
+  showLoginMessage("Проверяваме данните...");
 
   const { data, error } = await supabaseClient.auth.signInWithPassword({
     email,
@@ -65,53 +76,66 @@ async function signInWithEmail(email, password) {
   });
 
   if (error) {
-    alert("Неуспешен вход: " + error.message);
+    showLoginMessage("Неуспешен вход. Провери имейла и паролата.");
     return;
   }
 
-  await checkMemberAccess(data.user);
+  const hasAccess = await checkMemberAccess(data.user);
+
+  if (!hasAccess) {
+    await supabaseClient.auth.signOut();
+    return;
+  }
+
+  showLoginMessage("Успешен вход! Добре дошъл в системата на МОС – Сливен.");
+  console.info("Влязъл потребител:", data.user.email);
 }
 
+// =========================================
+// ПРОВЕРКА НА ПРАВАТА
+// =========================================
+
 async function checkMemberAccess(user) {
-  if (!user || !supabaseClient) {
-    return;
-  }
+  if (!user || !supabaseClient) return false;
 
   const { data, error } = await supabaseClient
     .from("profiles")
-    .select("id, role, status")
+    .select("id, full_name, role, status")
     .eq("id", user.id)
     .maybeSingle();
 
   if (error || !data || data.status !== "approved") {
-    await supabaseClient.auth.signOut();
-    alert("Нямаш одобрен достъп до системата.");
-    return;
+    showLoginMessage("Профилът няма одобрен достъп.");
+    return false;
   }
 
-  alert("Успешен вход! Добре дошъл в системата на МОС – Сливен.");
-  console.log("Роля на потребителя:", data.role);
+  console.info("Роля:", data.role);
+  return true;
 }
 
+// =========================================
+// ИЗХОД ОТ ПРОФИЛА
+// =========================================
+
 async function signOut() {
-  if (!supabaseClient) {
-    return;
-  }
+  if (!supabaseClient) return;
 
   const { error } = await supabaseClient.auth.signOut();
 
   if (error) {
-    alert("Възникна проблем при излизане.");
+    console.error("Грешка при изход:", error);
     return;
   }
 
-  alert("Излезе успешно от профила си.");
+  showLoginMessage("Излезе успешно от профила си.");
 }
 
+// =========================================
+// ЗАРЕЖДАНЕ НА НОВИНИ
+// =========================================
+
 async function loadNews() {
-  if (!supabaseClient) {
-    return [];
-  }
+  if (!supabaseClient) return [];
 
   const { data, error } = await supabaseClient
     .from("mos_posts")
@@ -120,33 +144,73 @@ async function loadNews() {
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error("Грешка при зареждане на новините:", error);
+    console.error("Грешка при новините:", error);
     return [];
   }
 
   return data || [];
 }
 
+// =========================================
+// ЗАРЕЖДАНЕ НА СЪБИТИЯ
+// =========================================
+
 async function loadEvents() {
-  if (!supabaseClient) {
-    return [];
-  }
+  if (!supabaseClient) return [];
 
   const { data, error } = await supabaseClient
     .from("mos_events")
     .select("*")
+    .eq("published", true)
     .order("event_date", { ascending: true });
 
   if (error) {
-    console.error("Грешка при зареждане на събитията:", error);
+    console.error("Грешка при събитията:", error);
     return [];
   }
 
   return data || [];
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+// =========================================
+// СЪОБЩЕНИЯ ЗА ВХОДА
+// =========================================
+
+function showLoginMessage(message) {
+  if (loginMessage) {
+    loginMessage.textContent = message;
+  }
+}
+
+// =========================================
+// ФОРМА ЗА ВХОД
+// =========================================
+
+if (loginForm) {
+  loginForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+
+    await signInWithEmail(email, password);
+  });
+}
+
+// =========================================
+// СТАРТИРАНЕ НА САЙТА
+// =========================================
+
+document.addEventListener("DOMContentLoaded", async function() {
   initializeSupabase();
+
+  if (supabaseClient) {
+    const { data } = await supabaseClient.auth.getSession();
+
+    if (data.session) {
+      await checkMemberAccess(data.session.user);
+    }
+  }
 
   console.info("Сайтът на МОС – Сливен е зареден.");
 });
