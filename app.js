@@ -35,6 +35,17 @@ function isAllowedEmail(email) {
   );
 }
 
+/* Проверка дали акаунтът е свързан с Google */
+function isGoogleAccount(user) {
+  const providers = user?.app_metadata?.providers || [];
+  const identities = user?.identities || [];
+
+  return (
+    providers.includes("google") ||
+    identities.some(identity => identity.provider === "google")
+  );
+}
+
 function showLoginMessage(message, isError = true) {
   if (!loginMessage) return;
 
@@ -49,17 +60,21 @@ function showResetMessage(message, isError = true) {
   resetMessage.style.color = isError ? "#c0392b" : "#16803c";
 }
 
+/* Проверка на профила и одобрението */
 async function getApprovedProfile(user) {
   if (!user || !user.id) {
     throw new Error("Не успяхме да открием потребителския профил.");
   }
 
   const email = normalizeEmail(user.email);
+  const googleAccount = isGoogleAccount(user);
 
-  if (!isAllowedEmail(email)) {
+  /* Google акаунтите могат да бъдат с всякакъв имейл.
+     Входът с парола остава ограничен до разрешените адреси. */
+  if (!googleAccount && !isAllowedEmail(email)) {
     await supabaseClient.auth.signOut();
     throw new Error(
-      "Използвай служебен имейл @mossliven.com или одобрения Gmail на главния администратор."
+      "Използвай Google вход или служебен имейл @mossliven.com."
     );
   }
 
@@ -79,37 +94,44 @@ async function getApprovedProfile(user) {
   if (profile.status !== "approved") {
     await supabaseClient.auth.signOut();
     throw new Error(
-      "Профилът ти все още не е одобрен от администратора."
+      "Профилът ти все още чака одобрение от главния администратор."
     );
   }
 
   return profile;
 }
 
-/* Вход с имейл и парола */
+function showSuccessfulLogin(profile, email) {
+  showLoginMessage(
+    "Здравей, " + (profile.full_name || email) + "! Успешно влизане.",
+    false
+  );
 
+  if (loginForm) loginForm.hidden = true;
+  if (resetForm) resetForm.hidden = true;
+
+  console.log("Успешен вход:", profile.full_name, profile.role);
+}
+
+/* Вход с имейл и парола */
 if (loginForm) {
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    const email = normalizeEmail(
-      document.getElementById("email").value
-    );
+    const email = normalizeEmail(document.getElementById("email").value);
     const password = document.getElementById("password").value;
 
     if (!isAllowedEmail(email)) {
       showLoginMessage(
-        "Използвай служебен имейл @mossliven.com или одобрения Gmail на главния администратор."
+        "За вход с парола използвай служебен имейл @mossliven.com или Gmail на главния администратор."
       );
       return;
     }
 
     showLoginMessage("Влизане...", false);
 
-    const { data, error } = await supabaseClient.auth.signInWithPassword({
-      email,
-      password
-    });
+    const { data, error } =
+      await supabaseClient.auth.signInWithPassword({ email, password });
 
     if (error) {
       showLoginMessage("Грешка при вход: " + error.message);
@@ -118,14 +140,7 @@ if (loginForm) {
 
     try {
       const profile = await getApprovedProfile(data.user);
-
-      showLoginMessage(
-        "Здравей, " + (profile.full_name || email) +
-        "! Успешно влизане.",
-        false
-      );
-
-      console.log("Влязъл потребител:", profile.full_name, profile.role);
+      showSuccessfulLogin(profile, email);
     } catch (profileError) {
       showLoginMessage(profileError.message);
     }
@@ -133,7 +148,6 @@ if (loginForm) {
 }
 
 /* Вход с Google */
-
 if (googleButton) {
   googleButton.addEventListener("click", async () => {
     showLoginMessage("Отваряне на Google...", false);
@@ -151,8 +165,7 @@ if (googleButton) {
   });
 }
 
-/* Показване на формата за забравена парола */
-
+/* Забравена парола */
 if (forgotButton && resetForm) {
   forgotButton.addEventListener("click", () => {
     resetForm.hidden = false;
@@ -169,8 +182,7 @@ if (cancelResetButton && resetForm) {
   });
 }
 
-/* Заявка за известие до администратора и изпращане на линк */
-
+/* Заявка за възстановяване на парола */
 if (resetForm) {
   resetForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -189,48 +201,31 @@ if (resetForm) {
     showResetMessage("Обработка на заявката...", false);
 
     try {
-      /* Записване на заявката в административните известия */
-
       const { data: notificationData, error: notificationError } =
-        await supabaseClient.functions.invoke(
-          "mos-admin-notifications",
-          {
-            body: { email }
-          }
-        );
+        await supabaseClient.functions.invoke("mos-admin-notifications", {
+          body: { email }
+        });
 
       if (notificationError) {
-        console.error(
-          "Грешка при административното известие:",
-          notificationError
-        );
-
+        console.error(notificationError);
         showResetMessage(
-          "Не успяхме да запишем заявката за администратора. Линкът за възстановяване няма да бъде изпратен. Опитай отново."
+          "Не успяхме да запишем заявката за администратора. Опитай отново."
         );
         return;
       }
 
       if (!notificationData || !notificationData.success) {
-        showResetMessage(
-          "Не успяхме да обработим заявката. Опитай отново."
-        );
+        showResetMessage("Не успяхме да обработим заявката. Опитай отново.");
         return;
       }
 
-      /* Изпращане на стандартния линк от Supabase */
-
       const { error: resetError } =
-        await supabaseClient.auth.resetPasswordForEmail(
-          email,
-          {
-            redirectTo: MOS_CONFIG.siteUrl
-          }
-        );
+        await supabaseClient.auth.resetPasswordForEmail(email, {
+          redirectTo: MOS_CONFIG.siteUrl
+        });
 
       if (resetError) {
-        console.error("Грешка при изпращане на линк:", resetError);
-
+        console.error(resetError);
         showResetMessage(
           "Заявката е записана, но изпращането на линка не успя. Провери настройките на Supabase Auth."
         );
@@ -245,17 +240,13 @@ if (resetForm) {
       resetForm.reset();
 
     } catch (error) {
-      console.error("Грешка при възстановяване на парола:", error);
-
-      showResetMessage(
-        "Възникна техническа грешка. Опитай отново по-късно."
-      );
+      console.error(error);
+      showResetMessage("Възникна техническа грешка. Опитай отново.");
     }
   });
 }
 
 /* Форма за задаване на нова парола */
-
 function showNewPasswordForm() {
   if (document.getElementById("password-update-form")) return;
 
@@ -267,15 +258,12 @@ function showNewPasswordForm() {
 
   form.innerHTML = `
     <h3>Задаване на нова парола</h3>
-
     <label for="new-password">Нова парола</label>
-    <input id="new-password" type="password"
-      minlength="8" required
+    <input id="new-password" type="password" minlength="8" required
       placeholder="Минимум 8 символа">
 
     <label for="confirm-password">Повтори новата парола</label>
-    <input id="confirm-password" type="password"
-      minlength="8" required
+    <input id="confirm-password" type="password" minlength="8" required
       placeholder="Повтори паролата">
 
     <button class="button button-primary" type="submit">
@@ -306,9 +294,7 @@ function showNewPasswordForm() {
 
     message.textContent = "Запазване...";
 
-    const { error } = await supabaseClient.auth.updateUser({
-      password
-    });
+    const { error } = await supabaseClient.auth.updateUser({ password });
 
     if (error) {
       message.textContent = "Грешка: " + error.message;
@@ -322,19 +308,27 @@ function showNewPasswordForm() {
   });
 }
 
-/* Разпознаване на линк за възстановяване */
-
-supabaseClient.auth.onAuthStateChange((event) => {
+/* Следене на състоянието на входа, включително Google */
+supabaseClient.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY") {
     showNewPasswordForm();
-
     if (loginForm) loginForm.hidden = true;
     if (resetForm) resetForm.hidden = true;
+  }
+
+  if (event === "SIGNED_IN" && session?.user) {
+    Promise.resolve().then(async () => {
+      try {
+        const profile = await getApprovedProfile(session.user);
+        showSuccessfulLogin(profile, session.user.email);
+      } catch (error) {
+        showLoginMessage(error.message);
+      }
+    });
   }
 });
 
 /* Проверка за вече активна сесия */
-
 async function checkExistingSession() {
   const { data, error } = await supabaseClient.auth.getSession();
 
@@ -342,19 +336,13 @@ async function checkExistingSession() {
 
   try {
     const profile = await getApprovedProfile(data.session.user);
-
-    console.log(
-      "Влязъл потребител:",
-      profile.full_name,
-      profile.role
-    );
+    showSuccessfulLogin(profile, data.session.user.email);
   } catch (profileError) {
     showLoginMessage(profileError.message);
   }
 }
 
 /* Зареждане на новините */
-
 async function loadNews() {
   const { data, error } = await supabaseClient
     .from("mos_posts")
@@ -371,7 +359,6 @@ async function loadNews() {
 }
 
 /* Зареждане на събитията */
-
 async function loadEvents() {
   const { data, error } = await supabaseClient
     .from("mos_events")
