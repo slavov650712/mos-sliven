@@ -99,7 +99,7 @@ if (loginForm) {
 
     if (!isAllowedEmail(email)) {
       showLoginMessage(
-        "Използвай служебен имейл @mossliven.com."
+        "Използвай служебен имейл @mossliven.com или одобрения Gmail на главния администратор."
       );
       return;
     }
@@ -169,7 +169,7 @@ if (cancelResetButton && resetForm) {
   });
 }
 
-/* Изпращане на линк за възстановяване */
+/* Заявка за известие до администратора и изпращане на линк */
 
 if (resetForm) {
   resetForm.addEventListener("submit", async (event) => {
@@ -181,35 +181,80 @@ if (resetForm) {
 
     if (!isAllowedEmail(email)) {
       showResetMessage(
-        "Въведи служебен имейл @mossliven.com."
+        "Въведи служебен имейл @mossliven.com или одобрения Gmail на главния администратор."
       );
       return;
     }
 
-    showResetMessage("Изпращане на линк...", false);
+    showResetMessage("Обработка на заявката...", false);
 
-    const { error } = await supabaseClient.auth.resetPasswordForEmail(
-      email,
-      {
-        redirectTo: MOS_CONFIG.siteUrl
+    try {
+      /* Записване на заявката в административните известия */
+
+      const { data: notificationData, error: notificationError } =
+        await supabaseClient.functions.invoke(
+          "mos-admin-notifications",
+          {
+            body: { email }
+          }
+        );
+
+      if (notificationError) {
+        console.error(
+          "Грешка при административното известие:",
+          notificationError
+        );
+
+        showResetMessage(
+          "Не успяхме да запишем заявката за администратора. Линкът за възстановяване няма да бъде изпратен. Опитай отново."
+        );
+        return;
       }
-    );
 
-    if (error) {
+      if (!notificationData || !notificationData.success) {
+        showResetMessage(
+          "Не успяхме да обработим заявката. Опитай отново."
+        );
+        return;
+      }
+
+      /* Изпращане на стандартния линк от Supabase */
+
+      const { error: resetError } =
+        await supabaseClient.auth.resetPasswordForEmail(
+          email,
+          {
+            redirectTo: MOS_CONFIG.siteUrl
+          }
+        );
+
+      if (resetError) {
+        console.error("Грешка при изпращане на линк:", resetError);
+
+        showResetMessage(
+          "Заявката е записана, но изпращането на линка не успя. Провери настройките на Supabase Auth."
+        );
+        return;
+      }
+
       showResetMessage(
-        "Неуспешно изпращане: " + error.message
+        "Ако адресът е регистриран, ще получиш линк за възстановяване. Провери и папка Спам.",
+        false
       );
-      return;
-    }
 
-    showResetMessage(
-      "Ако адресът е регистриран, ще получиш имейл с линк за възстановяване. Провери и папка Спам.",
-      false
-    );
+      resetForm.reset();
+
+    } catch (error) {
+      console.error("Грешка при възстановяване на парола:", error);
+
+      showResetMessage(
+        "Възникна техническа грешка. Опитай отново по-късно."
+      );
+    }
   });
 }
 
-/* Форма за задаване на нова парола след отваряне на линка */
+/* Форма за задаване на нова парола */
 
 function showNewPasswordForm() {
   if (document.getElementById("password-update-form")) return;
@@ -222,6 +267,7 @@ function showNewPasswordForm() {
 
   form.innerHTML = `
     <h3>Задаване на нова парола</h3>
+
     <label for="new-password">Нова парола</label>
     <input id="new-password" type="password"
       minlength="8" required
