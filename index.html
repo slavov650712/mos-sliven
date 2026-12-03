@@ -137,15 +137,52 @@
 
   <section class="login-section" id="вход">
     <h2>Вход за членове</h2>
+    <p>Достъп до вътрешната система на МОС – Сливен.</p>
+
     <form id="login-form">
-      <label for="email">Служебен имейл</label>
-      <input id="email" type="email" placeholder="ime@mossliven.com" required>
+      <label for="email">Имейл</label>
+      <input id="email" type="email"
+        placeholder="ime@mossliven.com" required>
 
       <label for="password">Парола</label>
-      <input id="password" type="password" placeholder="Въведи паролата си" required>
+      <input id="password" type="password"
+        placeholder="Въведи паролата си" required>
 
-      <button class="button button-primary" type="submit">Вход в системата</button>
+      <button class="button button-primary" type="submit">
+        Вход в системата
+      </button>
+
+      <button type="button" id="forgot-password"
+        class="button button-outline">
+        Забравена парола?
+      </button>
+
+      <button type="button" id="google-login"
+        class="button button-outline">
+        Вход с Google
+      </button>
+
       <p id="login-message" role="status"></p>
+    </form>
+
+    <form id="reset-password-form" hidden>
+      <h3>Възстановяване на парола</h3>
+      <p>Въведи имейла, с който е регистриран профилът ти.</p>
+
+      <label for="reset-email">Имейл адрес</label>
+      <input id="reset-email" type="email"
+        placeholder="ime@mossliven.com" required>
+
+      <button class="button button-primary" type="submit">
+        Изпрати линк за възстановяване
+      </button>
+
+      <button type="button" id="cancel-reset"
+        class="button button-outline">
+        Назад към входа
+      </button>
+
+      <p id="reset-message" role="status"></p>
     </form>
   </section>
 </main>
