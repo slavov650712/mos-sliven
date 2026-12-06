@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="bg">
 <head>
@@ -7,302 +6,78 @@
   <meta name="description" content="Официален сайт на Младежки общински съвет – Сливен.">
   <meta name="theme-color" content="#102747">
   <title>МОС – Сливен | Младежки общински съвет</title>
+  <link rel="icon" id="site-favicon" href="assets/mos-logo.webp">
   <link rel="stylesheet" href="styles.css">
 
   <style>
     [hidden] { display: none !important; }
-
-    .page-view {
-      min-height: 55vh;
-      animation: pageFade .25s ease;
-    }
-
+    .page-view { min-height: 55vh; animation: pageFade .25s ease; }
     @keyframes pageFade {
       from { opacity: 0; transform: translateY(5px); }
       to { opacity: 1; transform: translateY(0); }
     }
-
-    #user-menu {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+    #user-menu { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    #logged-user-name { font-weight:600; color:#102747; }
+    #logout-button,#admin-panel-nav-link,#staff-mail-nav-link {
+      cursor:pointer; border:0; text-decoration:none;
     }
-
-    #logged-user-name {
-      font-weight: 600;
-      color: #102747;
+    .access-page { max-width:1200px; margin:0 auto; padding:45px 20px; }
+    .access-card { background:#fff; border-radius:16px; padding:28px; box-shadow:0 8px 30px rgba(16,39,71,.08); }
+    .access-card h2,.admin-heading h1 { color:#102747; }
+    .admin-layout { display:grid; grid-template-columns:235px minmax(0,1fr); gap:22px; margin-top:25px; align-items:start; }
+    .admin-sidebar { background:#102747; border-radius:15px; padding:14px; display:flex; flex-direction:column; gap:7px; }
+    .admin-tab { width:100%; border:0; border-radius:9px; background:transparent; color:#fff; text-align:left; padding:12px 13px; font-size:14px; cursor:pointer; }
+    .admin-tab:hover,.admin-tab.active { background:#24466f; }
+    .admin-content { min-width:0; background:#fff; border-radius:15px; padding:25px; box-shadow:0 8px 30px rgba(16,39,71,.07); }
+    .admin-section h2 { margin-top:0; color:#102747; }
+    .admin-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }
+    .admin-stat { background:#f1f5f9; border-radius:12px; padding:18px; }
+    .admin-stat strong { display:block; font-size:25px; color:#102747; margin-bottom:5px; }
+    .admin-stat span { color:#536477; font-size:14px; }
+    .admin-table-wrap { width:100%; overflow-x:auto; }
+    .admin-table { width:100%; border-collapse:collapse; min-width:600px; margin-top:15px; }
+    .admin-table th,.admin-table td { text-align:left; padding:12px; border-bottom:1px solid #e5eaf0; font-size:14px; }
+    .admin-table th { color:#102747; background:#f1f5f9; }
+    .admin-form { display:grid; gap:13px; max-width:650px; }
+    .admin-form label { display:grid; gap:6px; color:#24364b; font-weight:600; font-size:14px; }
+    .admin-form input,.admin-form textarea,.admin-form select {
+      width:100%; border:1px solid #ccd5df; border-radius:8px; padding:11px 12px; font:inherit; background:#fff;
     }
-
-    #logout-button,
-    #admin-panel-nav-link,
-    #staff-mail-nav-link {
-      cursor: pointer;
-      border: 0;
-      text-decoration: none;
+    .admin-form textarea { min-height:100px; resize:vertical; }
+    .admin-action { display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:8px; background:#102747; color:white; padding:11px 16px; cursor:pointer; font-weight:600; }
+    .admin-action:hover { background:#24466f; }
+    .admin-action.secondary { background:#e8eef5; color:#102747; }
+    .admin-note { background:#f1f5f9; border-radius:10px; padding:14px; color:#536477; line-height:1.6; margin:15px 0; }
+    .permission-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:18px 0; }
+    .permission-item { display:flex !important; align-items:flex-start; gap:9px; background:#f5f7fa; border-radius:8px; padding:11px; font-size:14px; }
+    .permission-item input { width:auto !important; margin-top:3px; }
+    .admin-status { margin-top:12px; font-size:14px; }
+    .admin-empty { padding:18px; background:#f1f5f9; border-radius:10px; color:#536477; }
+    .admin-mailbox { padding:16px; border:1px solid #e0e7ef; border-radius:10px; margin-bottom:12px; }
+    .admin-mailbox h3 { margin-top:0; }
+    .readonly-label { color:#536477; font-size:13px; }
+    .google-login-button { margin-top:20px; }
+    .public-media-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; margin:12px 0; }
+    .public-media-grid img,.public-media-grid video { width:100%; max-height:220px; object-fit:cover; border-radius:10px; background:#eee; }
+    @media (max-width:900px) {
+      .header { flex-wrap:wrap; }
+      .navigation { order:3; width:100%; overflow-x:auto; }
+      #user-menu { width:100%; justify-content:flex-end; }
+      .admin-layout { grid-template-columns:1fr; }
+      .admin-sidebar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
-
-    .access-page {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 45px 20px;
-    }
-
-    .access-card {
-      background: #fff;
-      border-radius: 16px;
-      padding: 28px;
-      box-shadow: 0 8px 30px rgba(16,39,71,.08);
-    }
-
-    .access-card h2,
-    .admin-heading h1 {
-      color: #102747;
-    }
-
-    .admin-layout {
-      display: grid;
-      grid-template-columns: 235px minmax(0,1fr);
-      gap: 22px;
-      margin-top: 25px;
-      align-items: start;
-    }
-
-    .admin-sidebar {
-      background: #102747;
-      border-radius: 15px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-
-    .admin-tab {
-      width: 100%;
-      border: 0;
-      border-radius: 9px;
-      background: transparent;
-      color: #fff;
-      text-align: left;
-      padding: 12px 13px;
-      font-size: 14px;
-      cursor: pointer;
-    }
-
-    .admin-tab:hover,
-    .admin-tab.active {
-      background: #24466f;
-    }
-
-    .admin-content {
-      min-width: 0;
-      background: #fff;
-      border-radius: 15px;
-      padding: 25px;
-      box-shadow: 0 8px 30px rgba(16,39,71,.07);
-    }
-
-    .admin-section h2 {
-      margin-top: 0;
-      color: #102747;
-    }
-
-    .admin-grid {
-      display: grid;
-      grid-template-columns: repeat(2,minmax(0,1fr));
-      gap: 15px;
-    }
-
-    .admin-stat {
-      background: #f1f5f9;
-      border-radius: 12px;
-      padding: 18px;
-    }
-
-    .admin-stat strong {
-      display: block;
-      font-size: 25px;
-      color: #102747;
-      margin-bottom: 5px;
-    }
-
-    .admin-stat span {
-      color: #536477;
-      font-size: 14px;
-    }
-
-    .admin-table-wrap {
-      width: 100%;
-      overflow-x: auto;
-    }
-
-    .admin-table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 600px;
-      margin-top: 15px;
-    }
-
-    .admin-table th,
-    .admin-table td {
-      text-align: left;
-      padding: 12px;
-      border-bottom: 1px solid #e5eaf0;
-      font-size: 14px;
-    }
-
-    .admin-table th {
-      color: #102747;
-      background: #f1f5f9;
-    }
-
-    .admin-form {
-      display: grid;
-      gap: 13px;
-      max-width: 650px;
-    }
-
-    .admin-form label {
-      display: grid;
-      gap: 6px;
-      color: #24364b;
-      font-weight: 600;
-      font-size: 14px;
-    }
-
-    .admin-form input,
-    .admin-form textarea,
-    .admin-form select {
-      width: 100%;
-      border: 1px solid #ccd5df;
-      border-radius: 8px;
-      padding: 11px 12px;
-      font: inherit;
-      background: #fff;
-    }
-
-    .admin-form textarea {
-      min-height: 100px;
-      resize: vertical;
-    }
-
-    .admin-action {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border: 0;
-      border-radius: 8px;
-      background: #102747;
-      color: white;
-      padding: 11px 16px;
-      cursor: pointer;
-      font-weight: 600;
-    }
-
-    .admin-action:hover { background: #24466f; }
-
-    .admin-action.secondary {
-      background: #e8eef5;
-      color: #102747;
-    }
-
-    .admin-note {
-      background: #f1f5f9;
-      border-radius: 10px;
-      padding: 14px;
-      color: #536477;
-      line-height: 1.6;
-      margin: 15px 0;
-    }
-
-    .permission-list {
-      display: grid;
-      grid-template-columns: repeat(2,minmax(0,1fr));
-      gap: 10px;
-      margin: 18px 0;
-    }
-
-    .permission-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 9px;
-      background: #f5f7fa;
-      border-radius: 8px;
-      padding: 11px;
-      font-size: 14px;
-    }
-
-    .permission-item input {
-      margin-top: 3px;
-    }
-
-    .admin-status {
-      margin-top: 12px;
-      font-size: 14px;
-    }
-
-    .admin-empty {
-      padding: 18px;
-      background: #f1f5f9;
-      border-radius: 10px;
-      color: #536477;
-    }
-
-    .admin-mailbox {
-      padding: 16px;
-      border: 1px solid #e0e7ef;
-      border-radius: 10px;
-      margin-bottom: 12px;
-    }
-
-    .admin-mailbox h3 { margin-top: 0; }
-
-    .readonly-label {
-      color: #536477;
-      font-size: 13px;
-    }
-
-    .access-placeholder {
-      margin-top: 24px;
-      padding: 20px;
-      border-radius: 12px;
-      background: #f1f5f9;
-    }
-
-    .google-login-button { margin-top: 20px; }
-
-    @media (max-width: 900px) {
-      .header { flex-wrap: wrap; }
-      .navigation {
-        order: 3;
-        width: 100%;
-        overflow-x: auto;
-      }
-      #user-menu {
-        width: 100%;
-        justify-content: flex-end;
-      }
-      .admin-layout { grid-template-columns: 1fr; }
-      .admin-sidebar {
-        display: grid;
-        grid-template-columns: repeat(2,minmax(0,1fr));
-      }
-    }
-
-    @media (max-width: 600px) {
-      #user-menu { justify-content: flex-start; }
-      #logged-user-name { width: 100%; }
-      .admin-content { padding: 17px; }
-      .admin-grid,
-      .permission-list { grid-template-columns: 1fr; }
-      .admin-sidebar { grid-template-columns: 1fr 1fr; }
-      .access-page { padding: 25px 12px; }
+    @media (max-width:600px) {
+      #user-menu { justify-content:flex-start; }
+      #logged-user-name { width:100%; }
+      .admin-content { padding:17px; }
+      .admin-grid,.permission-list { grid-template-columns:1fr; }
+      .admin-sidebar { grid-template-columns:1fr 1fr; }
+      .access-page { padding:25px 12px; }
     }
   </style>
 </head>
 
 <body>
-
 <header class="header">
   <a class="brand" href="#начало" data-page="начало">
     <img src="assets/mos-logo.webp" alt="Лого на МОС – Сливен">
@@ -316,191 +91,124 @@
     <a href="#новини" data-page="новини">Новини</a>
     <a href="#събития" data-page="събития">Събития</a>
     <a href="#екип" data-page="екип">Екип</a>
+    <a href="#галерия" data-page="галерия">Галерия</a>
     <a href="#контакти" data-page="контакти">Контакти</a>
   </nav>
 
-  <a class="login-button" id="login-nav-link"
-     href="#вход" data-page="вход">Вход</a>
+  <a class="login-button" id="login-nav-link" href="#вход" data-page="вход">Вход</a>
 
   <div id="user-menu" hidden>
     <span id="logged-user-name"></span>
-
-    <a class="login-button" id="admin-panel-nav-link"
-       href="#админ-панел" data-page="админ-панел" hidden>
-      Панел
-    </a>
-
-    <a class="login-button" id="staff-mail-nav-link"
-       href="#служебна-поща" data-page="служебна-поща" hidden>
-      Служебна поща
-    </a>
-
-    <button type="button" class="login-button" id="logout-button">
-      Изход
-    </button>
+    <a class="login-button" id="admin-panel-nav-link" href="#админ-панел" data-page="админ-панел" hidden>Панел</a>
+    <a class="login-button" id="staff-mail-nav-link" href="#служебна-поща" data-page="служебна-поща" hidden>Служебна поща</a>
+    <button type="button" class="login-button" id="logout-button">Изход</button>
   </div>
 </header>
 
 <main>
-
-  <!-- НАЧАЛО -->
   <section class="page-view" id="page-начало" data-view="начало">
     <section class="hero" id="начало">
       <div class="hero-content">
         <p class="eyebrow">МЛАДЕЖКИ ОБЩИНСКИ СЪВЕТ – СЛИВЕН</p>
         <h1>Промяната започва <span>с нас.</span></h1>
-        <p class="hero-description">
-          Даваме глас на младите хора, създаваме идеи и превръщаме
-          добрите инициативи в реални действия за нашия град.
-        </p>
+        <p class="hero-description">Даваме глас на младите хора, създаваме идеи и превръщаме добрите инициативи в реални действия за нашия град.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#за-нас" data-page="за-нас">
-            Научи повече
-          </a>
-          <a class="button button-outline" href="#инициативи" data-page="инициативи">
-            Нашите инициативи
-          </a>
+          <a class="button button-primary" href="#за-нас" data-page="за-нас">Научи повече</a>
+          <a class="button button-outline" href="#инициативи" data-page="инициативи">Нашите инициативи</a>
         </div>
       </div>
       <div class="hero-decoration">
         <div class="decoration-circle"></div>
-        <div class="decoration-card">
-          <strong>МЛАДЕЖИ</strong>
-          <span>Идеи. Действия. Бъдеще.</span>
-        </div>
+        <div class="decoration-card"><strong>МЛАДЕЖИ</strong><span>Идеи. Действия. Бъдеще.</span></div>
       </div>
     </section>
   </section>
 
-  <!-- ЗА НАС -->
   <section class="page-view" id="page-за-нас" data-view="за-нас" hidden>
     <section class="section about">
       <div class="section-heading">
-        <p class="eyebrow">КОИ СМЕ НИЕ</p>
-        <h2>За нас</h2>
+        <p class="eyebrow">КОИ СМЕ НИЕ</p><h2>За нас</h2>
       </div>
-      <p class="section-intro">
-        Младежки общински съвет – Сливен е пространство за активни,
-        инициативни и ангажирани млади хора. Работим за по-добра
-        среда, повече възможности и по-силен младежки глас.
-      </p>
+      <p class="section-intro">Младежки общински съвет – Сливен е пространство за активни, инициативни и ангажирани млади хора. Работим за по-добра среда, повече възможности и по-силен младежки глас.</p>
       <div class="feature-grid">
-        <article class="feature-card">
-          <span class="feature-number">01</span>
-          <h3>Активност</h3>
-          <p>Насърчаваме младите хора да участват в живота на общността.</p>
-        </article>
-        <article class="feature-card">
-          <span class="feature-number">02</span>
-          <h3>Инициативност</h3>
-          <p>Подкрепяме смелите идеи и ги превръщаме в полезни проекти.</p>
-        </article>
-        <article class="feature-card">
-          <span class="feature-number">03</span>
-          <h3>Общност</h3>
-          <p>Изграждаме връзки и работим заедно за бъдещето на Сливен.</p>
-        </article>
+        <article class="feature-card"><span class="feature-number">01</span><h3>Активност</h3><p>Насърчаваме младите хора да участват в живота на общността.</p></article>
+        <article class="feature-card"><span class="feature-number">02</span><h3>Инициативност</h3><p>Подкрепяме смелите идеи и ги превръщаме в полезни проекти.</p></article>
+        <article class="feature-card"><span class="feature-number">03</span><h3>Общност</h3><p>Изграждаме връзки и работим заедно за бъдещето на Сливен.</p></article>
       </div>
     </section>
   </section>
 
-  <!-- ИНИЦИАТИВИ -->
   <section class="page-view" id="page-инициативи" data-view="инициативи" hidden>
     <section class="section initiatives">
-      <div class="section-heading">
-        <p class="eyebrow">НАШИТЕ ДЕЙСТВИЯ</p>
-        <h2>Инициативи и проекти</h2>
-      </div>
+      <div class="section-heading"><p class="eyebrow">НАШИТЕ ДЕЙСТВИЯ</p><h2>Инициативи и проекти</h2></div>
       <div id="initiatives-list" class="empty-state">
-        <h3>Предстоят интересни неща!</h3>
-        <p>Тук ще представяме инициативите, проектите и кампаниите на съвета.</p>
+        <h3>Предстоят интересни неща!</h3><p>Тук ще представяме инициативите, проектите и кампаниите на съвета.</p>
       </div>
     </section>
   </section>
 
-  <!-- НОВИНИ -->
   <section class="page-view" id="page-новини" data-view="новини" hidden>
     <section class="section news">
-      <div class="section-heading">
-        <p class="eyebrow">БЪДИ ИНФОРМИРАН</p>
-        <h2>Последни новини</h2>
-      </div>
-      <div id="news-list" class="empty-state">
-        <h3>Очаквайте новини</h3>
-        <p>Скоро тук ще откриете актуална информация за дейността ни.</p>
-      </div>
+      <div class="section-heading"><p class="eyebrow">БЪДИ ИНФОРМИРАН</p><h2>Последни новини</h2></div>
+      <div id="news-list" class="empty-state"><h3>Очаквайте новини</h3><p>Скоро тук ще откриете актуална информация за дейността ни.</p></div>
     </section>
   </section>
 
-  <!-- СЪБИТИЯ -->
   <section class="page-view" id="page-събития" data-view="събития" hidden>
     <section class="section initiatives">
-      <div class="section-heading">
-        <p class="eyebrow">КАЛЕНДАР</p>
-        <h2>Предстоящи събития</h2>
-      </div>
-      <div id="events-list" class="empty-state">
-        <h3>Предстоящи събития</h3>
-        <p>Тук ще публикуваме информация за нашите събития.</p>
-      </div>
+      <div class="section-heading"><p class="eyebrow">КАЛЕНДАР</p><h2>Предстоящи събития</h2></div>
+      <div id="events-list" class="empty-state"><h3>Предстоящи събития</h3><p>Тук ще публикуваме информация за нашите събития.</p></div>
     </section>
   </section>
 
-  <!-- ЕКИП -->
   <section class="page-view" id="page-екип" data-view="екип" hidden>
     <section class="section team">
-      <div class="section-heading">
-        <p class="eyebrow">ХОРАТА ЗАД ИДЕИТЕ</p>
-        <h2>Нашият екип</h2>
-      </div>
-      <div id="team-list" class="empty-state">
-        <h3>Запознай се с екипа</h3>
-        <p>Предстои да представим членовете и ръководството на съвета.</p>
+      <div class="section-heading"><p class="eyebrow">ХОРАТА ЗАД ИДЕИТЕ</p><h2>Нашият екип</h2></div>
+      <div id="team-list" class="empty-state"><h3>Запознай се с екипа</h3><p>Предстои да представим членовете и ръководството на съвета.</p></div>
+    </section>
+  </section>
+
+  <section class="page-view" id="page-галерия" data-view="галерия" hidden>
+    <section class="section">
+      <div class="section-heading"><p class="eyebrow">МОМЕНТИ И СПОМЕНИ</p><h2>Галерия</h2></div>
+      <div id="gallery-list" class="public-media-grid empty-state">
+        <h3>Галерията предстои</h3><p>Тук ще публикуваме снимки и видеоклипове от дейността ни.</p>
       </div>
     </section>
   </section>
 
-  <!-- КОНТАКТИ -->
   <section class="page-view" id="page-контакти" data-view="контакти" hidden>
     <section class="contact-section">
-      <p class="eyebrow">НЕКА БЪДЕМ ВРЪЗКА</p>
-      <h2>Имаш идея? Сподели я с нас.</h2>
+      <p class="eyebrow">НЕКА БЪДЕМ ВРЪЗКА</p><h2>Имаш идея? Сподели я с нас.</h2>
       <p>Заедно можем да направим Сливен по-добро място за младите хора.</p>
-      <a class="button button-primary" id="public-contact-link" href="mailto:">
-        Свържи се с нас
-      </a>
+      <a class="button button-primary" id="public-contact-link" href="mailto:">Свържи се с нас</a>
     </section>
   </section>
 
-  <!-- ВХОД -->
   <section class="page-view" id="page-вход" data-view="вход" hidden>
     <section class="login-section" id="login-section">
       <h2>Вход за членове</h2>
       <p>Влез с Google профила си, за да получиш достъп до вътрешната система на МОС – Сливен.</p>
-      <button type="button" id="google-login" class="button button-outline google-login-button">
-        Вход с Google
-      </button>
+      <button type="button" id="google-login" class="button button-outline google-login-button">Вход с Google</button>
       <p id="login-message" role="status"></p>
     </section>
   </section>
 
-  <!-- АДМИНИСТРАТИВЕН ПАНЕЛ -->
   <section class="page-view" id="page-админ-панел" data-view="админ-панел" hidden>
     <section class="access-page">
       <div class="admin-heading">
-        <p class="eyebrow">УПРАВЛЕНИЕ НА СИСТЕМАТА</p>
-        <h1>Административен панел</h1>
+        <p class="eyebrow">УПРАВЛЕНИЕ НА СИСТЕМАТА</p><h1>Административен панел</h1>
         <p>Управление на сайта и вътрешната система на МОС – Сливен.</p>
       </div>
 
       <div class="admin-layout">
-
         <aside class="admin-sidebar" aria-label="Раздели на панела">
           <button class="admin-tab active" type="button" data-admin-tab="dashboard">Табло</button>
           <button class="admin-tab" type="button" data-admin-tab="members">Членове и права</button>
           <button class="admin-tab" type="button" data-admin-tab="news">Новини</button>
           <button class="admin-tab" type="button" data-admin-tab="events">Събития</button>
           <button class="admin-tab" type="button" data-admin-tab="initiatives">Инициативи</button>
+          <button class="admin-tab" type="button" data-admin-tab="gallery">Галерия</button>
           <button class="admin-tab" type="button" data-admin-tab="team">Екип</button>
           <button class="admin-tab" type="button" data-admin-tab="documents">Документи</button>
           <button class="admin-tab" type="button" data-admin-tab="registrations">Регистрации</button>
@@ -510,91 +218,49 @@
         </aside>
 
         <div class="admin-content">
-
-          <!-- ТАБЛО -->
           <section class="admin-section" data-admin-section="dashboard">
-            <h2>Начално табло</h2>
-            <p>Общ преглед на системата.</p>
+            <h2>Начално табло</h2><p>Общ преглед на системата.</p>
             <div class="admin-grid">
-              <div class="admin-stat">
-                <strong id="stat-members">—</strong>
-                <span>Членове</span>
-              </div>
-              <div class="admin-stat">
-                <strong id="stat-pending">—</strong>
-                <span>Чакащи одобрение</span>
-              </div>
-              <div class="admin-stat">
-                <strong id="stat-news">—</strong>
-                <span>Новини</span>
-              </div>
-              <div class="admin-stat">
-                <strong id="stat-events">—</strong>
-                <span>Събития</span>
-              </div>
+              <div class="admin-stat"><strong id="stat-members">—</strong><span>Членове</span></div>
+              <div class="admin-stat"><strong id="stat-pending">—</strong><span>Чакащи одобрение</span></div>
+              <div class="admin-stat"><strong id="stat-news">—</strong><span>Новини</span></div>
+              <div class="admin-stat"><strong id="stat-events">—</strong><span>Събития</span></div>
             </div>
-            <p class="admin-note">Статистиката ще се зарежда от базата данни след свързването на административните функции.</p>
           </section>
 
-          <!-- ЧЛЕНОВЕ И ПРАВА -->
           <section class="admin-section" data-admin-section="members" hidden>
             <h2>Членове и индивидуални права</h2>
             <p>Избери член, за да прегледаш профила му и да управляваш разрешенията.</p>
-
             <div class="admin-form">
-              <label>
-                Избери член
-                <select id="permission-user-select">
-                  <option value="">Зареждане на членовете...</option>
-                </select>
-              </label>
+              <label>Избери член<select id="permission-user-select"><option value="">Зареждане на членовете...</option></select></label>
             </div>
-
-            <div id="selected-member-details" class="admin-note">
-              Избери член от списъка.
-            </div>
-
+            <div id="selected-member-details" class="admin-note">Избери член от списъка.</div>
             <h3>Достъп до системите</h3>
             <div class="permission-list">
-              <label class="permission-item">
-                <input type="checkbox" id="perm-admin-panel">
-                Достъп до административния панел
-              </label>
-              <label class="permission-item">
-                <input type="checkbox" id="perm-staff-mail">
-                Достъп до служебната поща
-              </label>
+              <label class="permission-item"><input type="checkbox" id="perm-admin-panel">Достъп до административния панел</label>
+              <label class="permission-item"><input type="checkbox" id="perm-staff-mail">Достъп до служебната поща</label>
             </div>
-
             <h3>Управление на съдържанието</h3>
             <div class="permission-list">
-              <label class="permission-item"><input type="checkbox" data-permission="can_manage_news"> Управление на новини</label>
-              <label class="permission-item"><input type="checkbox" data-permission="can_manage_events"> Управление на събития</label>
-              <label class="permission-item"><input type="checkbox" data-permission="can_manage_initiatives"> Управление на инициативи</label>
-              <label class="permission-item"><input type="checkbox" data-permission="can_manage_gallery"> Управление на галерия</label>
-              <label class="permission-item"><input type="checkbox" data-permission="can_manage_team"> Управление на екипа</label>
-              <label class="permission-item"><input type="checkbox" data-permission="can_manage_documents"> Управление на документи</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_manage_news">Управление на новини</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_manage_events">Управление на събития</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_manage_initiatives">Управление на инициативи</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_manage_gallery">Управление на галерия</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_manage_team">Управление на екипа</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_manage_documents">Управление на документи</label>
             </div>
-
             <h3>Членове и вътрешна информация</h3>
             <div class="permission-list">
-              <label class="permission-item"><input type="checkbox" data-permission="can_view_registrations"> Преглед на регистрации</label>
-              <label class="permission-item"><input type="checkbox" data-permission="can_manage_members"> Управление на членове</label>
-              <label class="permission-item"><input type="checkbox" data-permission="can_view_notifications"> Преглед на известия</label>
-              <label class="permission-item"><input type="checkbox" data-permission="can_view_audit_log"> Преглед на дневника на действията (само четене)</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_view_registrations">Преглед на регистрации</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_manage_members">Управление на членове</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_view_notifications">Преглед на известия</label>
+              <label class="permission-item"><input type="checkbox" data-permission="can_view_audit_log">Преглед на дневника на действията (само четене)</label>
             </div>
-
-            <button type="button" class="admin-action" id="save-member-permissions">
-              Запази правата
-            </button>
+            <button type="button" class="admin-action" id="save-member-permissions">Запази правата</button>
             <p class="admin-status" id="permissions-status" role="status"></p>
-
-            <div class="admin-note">
-              Само главният администратор трябва да може да променя тези права. Достъпът до дневника е само за четене.
-            </div>
+            <div class="admin-note">Само главният администратор трябва да може да променя тези права. Достъпът до дневника е само за четене.</div>
           </section>
 
-          <!-- НОВИНИ -->
           <section class="admin-section" data-admin-section="news" hidden>
             <h2>Управление на новини</h2>
             <form class="admin-form" id="admin-news-form">
@@ -602,14 +268,15 @@
               <label>Кратко описание<textarea id="news-summary"></textarea></label>
               <label>Пълно съдържание<textarea id="news-content" required></textarea></label>
               <label>Адрес на изображение<input type="url" id="news-image"></label>
-              <label class="permission-item"><input type="checkbox" id="news-published"> Публикувай новината</label>
+              <label>Снимки и видеоклипове<input type="file" id="news-media" accept="image/*,video/*" multiple></label>
+              <div id="news-media-preview" class="public-media-grid"></div>
+              <label class="permission-item"><input type="checkbox" id="news-published">Публикувай новината</label>
               <button class="admin-action" type="submit">Запази новината</button>
             </form>
             <div id="admin-news-list" class="admin-empty">Списъкът с новини ще се зарежда тук.</div>
             <p id="news-admin-status" class="admin-status" role="status"></p>
           </section>
 
-          <!-- СЪБИТИЯ -->
           <section class="admin-section" data-admin-section="events" hidden>
             <h2>Управление на събития</h2>
             <form class="admin-form" id="admin-event-form">
@@ -618,21 +285,35 @@
               <label>Място<input type="text" id="event-location"></label>
               <label>Дата и час<input type="datetime-local" id="event-date" required></label>
               <label>Крайна дата и час<input type="datetime-local" id="event-end-date"></label>
-              <label class="permission-item"><input type="checkbox" id="event-published"> Публикувай събитието</label>
+              <label>Снимки и видеоклипове<input type="file" id="event-media" accept="image/*,video/*" multiple></label>
+              <div id="event-media-preview" class="public-media-grid"></div>
+              <label class="permission-item"><input type="checkbox" id="event-published">Публикувай събитието</label>
               <button class="admin-action" type="submit">Запази събитието</button>
             </form>
             <div id="admin-events-list" class="admin-empty">Списъкът със събития ще се зарежда тук.</div>
             <p id="events-admin-status" class="admin-status" role="status"></p>
           </section>
 
-          <!-- ИНИЦИАТИВИ -->
           <section class="admin-section" data-admin-section="initiatives" hidden>
             <h2>Инициативи и проекти</h2>
             <div class="admin-note">Тук ще се добавят, редактират и публикуват инициативите на съвета.</div>
             <p class="readonly-label">Свързването с базата данни предстои.</p>
           </section>
 
-          <!-- ЕКИП -->
+          <section class="admin-section" data-admin-section="gallery" hidden>
+            <h2>Управление на галерия</h2>
+            <form class="admin-form" id="admin-gallery-form">
+              <label>Заглавие<input type="text" id="gallery-title" required></label>
+              <label>Описание<textarea id="gallery-description"></textarea></label>
+              <label>Снимки и видеоклипове<input type="file" id="gallery-media" accept="image/*,video/*" multiple required></label>
+              <div id="gallery-media-preview" class="public-media-grid"></div>
+              <label class="permission-item"><input type="checkbox" id="gallery-published">Публикувай в сайта</label>
+              <button class="admin-action" type="submit">Запази в галерията</button>
+            </form>
+            <div id="admin-gallery-list" class="admin-empty">Галерията ще се зарежда тук.</div>
+            <p id="gallery-admin-status" class="admin-status" role="status"></p>
+          </section>
+
           <section class="admin-section" data-admin-section="team" hidden>
             <h2>Управление на екипа</h2>
             <form class="admin-form" id="admin-member-details-form">
@@ -640,42 +321,34 @@
               <label>Длъжност<input type="text" id="team-position"></label>
               <label>Телефон<input type="text" id="team-phone"></label>
               <label>Адрес на снимка<input type="url" id="team-avatar"></label>
+              <label>Качи снимка от компютъра<input type="file" id="team-avatar-file" accept="image/*"></label>
+              <div id="team-avatar-preview" class="public-media-grid"></div>
               <label>Представяне<textarea id="team-bio"></textarea></label>
               <label>Ред на показване<input type="number" id="team-order" value="0"></label>
-              <label class="permission-item"><input type="checkbox" id="team-visible" checked> Показвай на сайта</label>
+              <label class="permission-item"><input type="checkbox" id="team-visible" checked>Показвай на сайта</label>
               <button class="admin-action" type="submit">Запази информацията</button>
             </form>
             <p id="team-admin-status" class="admin-status" role="status"></p>
           </section>
 
-          <!-- ДОКУМЕНТИ -->
           <section class="admin-section" data-admin-section="documents" hidden>
-            <h2>Документи</h2>
-            <div class="admin-note">Тук ще се управляват вътрешните документи и файлове на МОС – Сливен.</div>
+            <h2>Документи</h2><div class="admin-note">Тук ще се управляват вътрешните документи и файлове на МОС – Сливен.</div>
           </section>
 
-          <!-- РЕГИСТРАЦИИ -->
           <section class="admin-section" data-admin-section="registrations" hidden>
-            <h2>Регистрации</h2>
-            <div id="admin-registrations-list" class="admin-empty">Регистрациите ще се показват тук за потребители с разрешение.</div>
+            <h2>Регистрации</h2><div id="admin-registrations-list" class="admin-empty">Регистрациите ще се показват тук за потребители с разрешение.</div>
           </section>
 
-          <!-- ИЗВЕСТИЯ -->
           <section class="admin-section" data-admin-section="notifications" hidden>
-            <h2>Административни известия</h2>
-            <div id="admin-notifications-list" class="admin-empty">Няма заредени известия.</div>
+            <h2>Административни известия</h2><div id="admin-notifications-list" class="admin-empty">Няма заредени известия.</div>
           </section>
 
-          <!-- ДНЕВНИК -->
           <section class="admin-section" data-admin-section="audit" hidden>
             <h2>Дневник на действията</h2>
-            <p class="admin-note">
-              Дневникът е само за четене. Записите не могат да бъдат редактирани или изтривани от потребителите на сайта.
-            </p>
+            <p class="admin-note">Дневникът е само за четене. Записите не могат да бъдат редактирани или изтривани от потребителите на сайта.</p>
             <div id="admin-audit-list" class="admin-empty">Записите ще се зареждат тук.</div>
           </section>
 
-          <!-- НАСТРОЙКИ -->
           <section class="admin-section" data-admin-section="settings" hidden>
             <h2>Настройки на сайта</h2>
             <form class="admin-form" id="admin-settings-form">
@@ -687,38 +360,34 @@
               <label>Facebook<input type="url" id="setting-facebook"></label>
               <label>Instagram<input type="url" id="setting-instagram"></label>
               <label>Адрес на логото<input type="url" id="setting-logo"></label>
-              <label class="permission-item"><input type="checkbox" id="setting-maintenance"> Режим на поддръжка</label>
+              <label>Качи лого от компютъра<input type="file" id="setting-logo-file" accept="image/*"></label>
+              <div id="setting-logo-preview" class="public-media-grid"></div>
+              <label>Адрес на favicon<input type="url" id="setting-favicon"></label>
+              <label>Качи favicon от компютъра<input type="file" id="setting-favicon-file" accept="image/*"></label>
+              <div id="setting-favicon-preview" class="public-media-grid"></div>
+              <label class="permission-item"><input type="checkbox" id="setting-maintenance">Режим на поддръжка</label>
               <button class="admin-action" type="submit">Запази настройките</button>
             </form>
             <p id="settings-admin-status" class="admin-status" role="status"></p>
           </section>
-
         </div>
       </div>
     </section>
   </section>
 
-  <!-- СЛУЖЕБНА ПОЩА -->
   <section class="page-view" id="page-служебна-поща" data-view="служебна-поща" hidden>
     <section class="access-page">
       <div class="access-card">
-        <p class="eyebrow">ВЪТРЕШНА КОМУНИКАЦИЯ</p>
-        <h2>Служебна поща</h2>
+        <p class="eyebrow">ВЪТРЕШНА КОМУНИКАЦИЯ</p><h2>Служебна поща</h2>
         <p>Служебните пощенски кутии, до които имаш разрешен достъп.</p>
-        <div id="staff-mailbox-list" class="admin-empty">
-          Пощенските кутии ще се зареждат тук.
-        </div>
+        <div id="staff-mailbox-list" class="admin-empty">Пощенските кутии ще се зареждат тук.</div>
       </div>
     </section>
   </section>
-
 </main>
 
 <footer class="footer">
-  <div>
-    <strong>МОС – Сливен</strong>
-    <p>Младежки общински съвет – Сливен</p>
-  </div>
+  <div><strong>МОС – Сливен</strong><p>Младежки общински съвет – Сливен</p></div>
   <p>© 2026 МОС – Сливен. Всички права запазени.</p>
 </footer>
 
@@ -726,36 +395,25 @@
 (function () {
   const allowedPages = [
     "начало", "за-нас", "инициативи", "новини", "събития",
-    "екип", "контакти", "вход", "админ-панел", "служебна-поща"
+    "екип", "галерия", "контакти", "вход", "админ-панел", "служебна-поща"
   ];
 
   function showPage(page, updateHistory = true) {
     if (!allowedPages.includes(page)) page = "начало";
 
-    if (page === "админ-панел" && !window.MOS_ACCESS?.adminPanel) {
-      page = "начало";
-    }
-
-    if (page === "служебна-поща" && !window.MOS_ACCESS?.staffMail) {
-      page = "начало";
-    }
+    if (page === "админ-панел" && !window.MOS_ACCESS?.adminPanel) page = "начало";
+    if (page === "служебна-поща" && !window.MOS_ACCESS?.staffMail) page = "начало";
 
     document.querySelectorAll("[data-view]").forEach(section => {
       section.hidden = section.dataset.view !== page;
     });
 
     document.querySelectorAll("[data-page]").forEach(link => {
-      if (link.dataset.page === page) {
-        link.setAttribute("aria-current", "page");
-      } else {
-        link.removeAttribute("aria-current");
-      }
+      if (link.dataset.page === page) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
     });
 
-    if (updateHistory) {
-      history.pushState({ page }, "", "#" + encodeURIComponent(page));
-    }
-
+    if (updateHistory) history.pushState({ page }, "", "#" + encodeURIComponent(page));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -774,12 +432,8 @@
     showPage(decodeURIComponent(location.hash.slice(1)), false);
   });
 
-  showPage(
-    decodeURIComponent(location.hash.slice(1)) || "начало",
-    false
-  );
+  showPage(decodeURIComponent(location.hash.slice(1)) || "начало", false);
 
-  // Превключване на разделите в административния панел
   document.addEventListener("click", event => {
     const button = event.target.closest("[data-admin-tab]");
     if (!button) return;
@@ -799,6 +453,5 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
-
 </body>
 </html>
