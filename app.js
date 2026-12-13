@@ -80,7 +80,45 @@ function hasPermission(name) {
 
 window.MOS_HAS_PERMISSION = hasPermission;
 
+let credits = new Map();
+function clearCredits() {
+  credits.clear();
+  document.querySelectorAll(".mos-credit").forEach(el => el.remove());
+}
+function creditLine(container, kind, id) {
+  const key = kind + "/" + id;
+  const line = document.createElement("small");
+  line.className = "mos-credit";
+  line.dataset.item = key;
+  line.style.cssText = "font-size:12px;color:#51657a;display:block;margin:6px 0";
+  container.append(line);
+  renderCredit(line);
+}
+function renderCredit(line) {
+  const item = credits.get(line.dataset.item);
+  const parts = [];
+  if (window.MOS_STATE.profile?.status === "approved" && item) {
+    if (item.creator) parts.push("Автор: " + item.creator);
+    if (item.editor) parts.push("Редакция: " + item.editor);
+  }
+  line.textContent = parts.join(" · ");
+  line.style.display = parts.length ? "block" : "none";
+}
+async function refreshCredits() {
+  const profile = window.MOS_STATE.profile;
+  if (profile?.status !== "approved") return;
+  try {
+    const { data, error } = await supabaseClient.rpc("mos_content_credits");
+    if (profile !== window.MOS_STATE.profile) return;
+    if (error) throw error;
+    credits = new Map(data.map(row => [row.kind + "/" + row.item_id, row]));
+    document.querySelectorAll(".mos-credit").forEach(renderCredit);
+  } catch (e) {
+    console.warn("Имената не се заредиха.", e.message);
+  }
+}
 function resetAccess() {
+  clearCredits();
   window.MOS_ACCESS = {
     adminPanel: false,
     staffMail: false,
@@ -152,7 +190,7 @@ async function getApprovedProfile(user) {
   if (!data) throw new Error("Не е намерен профилът ти.");
 
   if (data.status !== "approved") {
-    throw new Error("Профилът ти все още чака одобрение.");
+    throw new Error(data.status === "rejected" ? "Профилът няма активен достъп." : "Профилът ти все още чака одобрение.");
   }
 
   return data;
@@ -215,6 +253,8 @@ async function handleAuthenticatedUser(user) {
     const mailboxes = await getMailboxPermissions(profile);
 
     showLoggedInMenu(user, profile, permissions, mailboxes);
+    await refreshCredits();
+    await loadGallery();
 
     showMessage($("login-message"), "Успешно влизане!", true);
 
@@ -362,6 +402,7 @@ async function loadNews() {
     article.append(title, summary);
 
     showArticleFiles(article, post);
+    creditLine(article, "mos_posts", post.id);
     container.append(article);
   });
 }
@@ -426,6 +467,7 @@ async function loadAdminNews() {
     });
 
     item.append(title, status, edit, remove);
+    creditLine(item, "mos_posts", post.id);
     container.append(item);
   });
 }
@@ -469,6 +511,7 @@ if ($("admin-news-form")) {
       return;
     }
 
+    await refreshCredits();
     form.reset();
     delete form.dataset.editId;
 
@@ -522,6 +565,7 @@ async function loadEvents() {
 
     article.append(title, description, details);
     showArticleFiles(article, item);
+    creditLine(article, "mos_events", item.id);
     container.append(article);
   });
 }
@@ -588,6 +632,7 @@ async function loadAdminEvents() {
     });
 
     row.append(title, edit, remove);
+    creditLine(row, "mos_events", item.id);
     container.append(row);
   });
 }
@@ -630,6 +675,7 @@ if ($("admin-event-form")) {
       return;
     }
 
+    await refreshCredits();
     form.reset();
     delete form.dataset.editId;
 
@@ -684,6 +730,7 @@ async function loadMembers() {
     if (previous) element.value = previous;
   });
 
+  updateMembershipControl();
   const details = $("selected-member-details");
   if (details) {
     details.replaceChildren();
@@ -716,6 +763,7 @@ async function loadMemberPermissions(userId) {
     return;
   }
 
+  if ($("permission-user-select")?.value !== userId) return;
   PERMISSION_KEYS.forEach(key => {
     const checkbox = document.querySelector(`[data-permission="${key}"]`);
     if (checkbox) checkbox.checked = data?.[key] === true;
@@ -730,8 +778,46 @@ async function loadMemberPermissions(userId) {
   }
 }
 
+function updateMembershipControl() {
+  const select = $("permission-user-select");
+  const save = $("save-member-permissions");
+  if (!select || !save) return;
+  const selected = window.MOS_STATE.members.find(m => m.id === select.value);
+  document.getElementById("end-membership")?.remove();
+  save.disabled = !selected || selected.status !== "approved";
+  if (!selected) {
+    document.querySelectorAll("[data-permission],#perm-admin-panel,#perm-staff-mail").forEach(box => box.checked = false);
+  }
+  if (!isSuperAdmin() || !selected || selected.status !== "approved" ||
+      selected.role === "super_admin" || selected.id === window.MOS_STATE.user?.id) return;
+  const button = mediaButton("Премахни член", async () => {
+    if (select.value !== selected.id || !isSuperAdmin()) return;
+    const name = selected.full_name || selected.id;
+    if (!confirm("Да прекратя ли членството на " + name +
+      "? Достъпът до панела и служебната поща ще бъде спрян, правата ще бъдат нулирани и профилът ще бъде скрит от екипа. Публикациите остават. Повторно одобрение е възможно от „Регистрации“.")) return;
+    button.disabled = select.disabled = save.disabled = true;
+    try {
+      const { error } = await supabaseClient.rpc("mos_end_membership", { member_id: selected.id });
+      if (error) throw error;
+      select.value = "";
+      button.remove();
+      await loadDashboard();
+      showMessage($("permissions-status"), "Членството е прекратено.", true);
+    } catch (e) {
+      showMessage($("permissions-status"), e.message);
+    } finally {
+      select.disabled = false;
+      updateMembershipControl();
+    }
+  });
+  button.id = "end-membership";
+  button.style.cssText = "background:#a52336;margin:8px";
+  save.after(button);
+}
+
 if ($("permission-user-select")) {
   $("permission-user-select").addEventListener("change", event => {
+    updateMembershipControl();
     loadMemberPermissions(event.target.value);
   });
 }
@@ -749,6 +835,7 @@ if ($("save-member-permissions")) {
       return;
     }
 
+    if (!window.MOS_STATE.members.some(m => m.id === userId && m.status === "approved")) return;
     const record = { user_id: userId };
 
     PERMISSION_KEYS.forEach(key => {
@@ -1433,6 +1520,7 @@ async function loadGallery(admin=false) {
     const card=mediaNode("article");
     card.append(mediaNode("h3",album.title),mediaNode("p",album.description));
     showArticleFiles(card,album);
+    creditLine(card,"mos_gallery",album.id);
     if(admin)card.append(mediaNode("p",album.published?"Публикуван":"Чернова"),mediaButton("Редактирай",()=>{
       $("gallery-title").value=album.title;
       $("gallery-description").value=album.description||"";
@@ -1462,6 +1550,7 @@ function setupMedia() {
     const save=id?table.update(record).eq("id",id):table.insert({...record,created_by:window.MOS_STATE.user.id});
     const {error}=await save.select("id").single();
     if(error)return showMessage(status,error.message);
+    await refreshCredits();
     form.reset();
     delete form.dataset.editId;
     showMessage(status,"Албумът е запазен.",true);
