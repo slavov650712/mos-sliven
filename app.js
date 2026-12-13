@@ -76,7 +76,10 @@ function isSuperAdmin() {
 }
 
 function canOpenSettings() {
-  return portal === "admin" && window.MOS_ACCESS.adminPanel && isSuperAdmin();
+  const { user, profile } = window.MOS_STATE;
+  return portal === "admin" && window.MOS_ACCESS.adminPanel === true &&
+    !!user?.id && profile?.id === user.id && profile.status === "approved" &&
+    (profile.role === "admin" || profile.role === "super_admin");
 }
 
 function syncSettingsAccess() {
@@ -1361,7 +1364,7 @@ async function loadPublicSiteSettings() {
 }
 
 /* =====================================================
-   НАСТРОЙКИ НА САЙТА – САМО ГЛАВЕН АДМИНИСТРАТОР
+   НАСТРОЙКИ НА САЙТА – АДМИНИСТРАТОРИ
 ===================================================== */
 
 async function loadSiteSettings() {
@@ -1414,7 +1417,7 @@ if ($("admin-settings-form")) {
     event.preventDefault();
 
     if (!canOpenSettings()) {
-      showMessage($("settings-admin-status"), "Само главният администратор може да променя настройките.");
+      showMessage($("settings-admin-status"), "Само одобрени администратори с достъп до панела могат да променят настройките.");
       return;
     }
 
@@ -1435,7 +1438,10 @@ if ($("admin-settings-form")) {
 
     const { error } = await supabaseClient
       .from("mos_site_settings")
-      .upsert(record, { onConflict: "id" });
+      .update(record)
+      .eq("id", 1)
+      .select("id")
+      .single();
 
     if (error) {
       showMessage($("settings-admin-status"), error.message);
@@ -1488,7 +1494,7 @@ async function loadDashboard() {
     tasks.push(loadAuditLog());
   }
 
-  if (isSuperAdmin()) {
+  if (canOpenSettings()) {
     tasks.push(loadSiteSettings());
   }
 
@@ -1541,6 +1547,7 @@ const formats = {
 };
 const folders = {news:"Новини",events:"Събития",gallery:"Галерия",team:"Екип",branding:"Лого и иконка",initiatives:"Инициативи"};
 function canMedia(folder) {
+  if (folder === "branding") return canOpenSettings();
   const p = window.MOS_STATE.profile;
   return !!(window.MOS_ACCESS.adminPanel && p?.status === "approved" &&
     (isSuperAdmin() || (p.role && p.role !== "member" && folder !== "branding" && hasPermission("can_manage_"+folder))));
