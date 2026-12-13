@@ -335,7 +335,7 @@ async function loadNews() {
 
   const { data, error } = await supabaseClient
     .from("mos_posts")
-    .select("id, title, summary, content, image_url, created_at")
+    .select("id, title, summary, content, image_url, media_urls, created_at")
     .eq("published", true)
     .order("created_at", { ascending: false });
 
@@ -361,14 +361,7 @@ async function loadNews() {
 
     article.append(title, summary);
 
-    if (post.image_url) {
-      const image = document.createElement("img");
-      image.src = post.image_url;
-      image.alt = post.title;
-      image.loading = "lazy";
-      article.prepend(image);
-    }
-
+    showArticleFiles(article, post);
     container.append(article);
   });
 }
@@ -404,6 +397,7 @@ async function loadAdminNews() {
     const edit = document.createElement("button");
     edit.textContent = "Редактирай";
     edit.addEventListener("click", () => {
+      selections.get("news").set(post.media_urls);
       $("news-title").value = post.title || "";
       $("news-summary").value = post.summary || "";
       $("news-content").value = post.content || "";
@@ -451,6 +445,7 @@ if ($("admin-news-form")) {
       summary: $("news-summary").value.trim(),
       content: $("news-content").value.trim(),
       image_url: $("news-image").value.trim() || null,
+      media_urls: selections.get("news").get(),
       published: $("news-published").checked
     };
 
@@ -493,7 +488,7 @@ async function loadEvents() {
 
   const { data, error } = await supabaseClient
     .from("mos_events")
-    .select("id, title, description, location, event_date, end_date")
+    .select("id, title, description, location, event_date, end_date, media_urls")
     .eq("published", true)
     .order("event_date", { ascending: true });
 
@@ -526,6 +521,7 @@ async function loadEvents() {
     ].filter(Boolean).join(" • ");
 
     article.append(title, description, details);
+    showArticleFiles(article, item);
     container.append(article);
   });
 }
@@ -558,6 +554,7 @@ async function loadAdminEvents() {
     const edit = document.createElement("button");
     edit.textContent = "Редактирай";
     edit.addEventListener("click", () => {
+      selections.get("event").set(item.media_urls);
       $("event-title").value = item.title || "";
       $("event-description").value = item.description || "";
       $("event-location").value = item.location || "";
@@ -612,6 +609,7 @@ if ($("admin-event-form")) {
       location: $("event-location").value.trim(),
       event_date: $("event-date").value || null,
       end_date: $("event-end-date").value || null,
+      media_urls: selections.get("event").get(),
       published: $("event-published").checked
     };
 
@@ -892,6 +890,7 @@ if ($("team-user-select")) {
     $("team-position").value = data?.position || "";
     $("team-phone").value = data?.phone || "";
     $("team-avatar").value = data?.avatar_url || "";
+    selections.get("team-avatar").set([]);
     $("team-bio").value = data?.bio || "";
     $("team-order").value = data?.display_order ?? 0;
     $("team-visible").checked = data?.is_visible_on_website !== false;
@@ -1129,6 +1128,8 @@ async function loadSiteSettings() {
 
   updateSiteLogo(data.logo_url);
   updateFavicon(data.favicon_url);
+  selections.get("setting-logo").set([]);
+  selections.get("setting-favicon").set([]);
 }
 
 if ($("admin-settings-form")) {
@@ -1193,6 +1194,10 @@ async function loadDashboard() {
     tasks.push(loadAdminEvents());
   }
 
+  if (canMedia("gallery")) {
+    tasks.push(loadGallery(true));
+  }
+
   if (hasPermission("can_manage_team") || hasPermission("can_manage_members")) {
     tasks.push(loadTeamAdmin());
   }
@@ -1245,6 +1250,227 @@ async function checkExistingSession() {
    СТАРТ
 ===================================================== */
 
+// Медия за публичния сайт
+const mediaBucket = supabaseClient.storage.from("mos-media");
+const selections = new Map();
+const formats = {
+  "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp",
+  "image/gif":"gif", "image/avif":"avif", "video/mp4":"mp4", "video/webm":"webm"
+};
+const folders = {news:"Новини",events:"Събития",gallery:"Галерия",team:"Екип",branding:"Лого и иконка",initiatives:"Инициативи"};
+function canMedia(folder) {
+  const p = window.MOS_STATE.profile;
+  return !!(window.MOS_ACCESS.adminPanel && p?.status === "approved" &&
+    (isSuperAdmin() || (p.role && p.role !== "member" && folder !== "branding" && hasPermission("can_manage_"+folder))));
+}
+function mediaNode(tag, text) {
+  const el=document.createElement(tag);
+  if(text!=null) el.textContent=text;
+  return el;
+}
+function mediaButton(text, action) {
+  const b=mediaNode("button",text);
+  b.className="admin-action";
+  b.type="button";
+  b.onclick=action;
+  return b;
+}
+function mediaList(items) {
+  return (Array.isArray(items)?items:[]).map(x=>typeof x==="string"?{url:x}:x).filter(x=>x?.url);
+}
+function displayFile(file, title, preview=false) {
+  const video=file.type?.startsWith("video/") || /\.(mp4|webm|mov)([?#]|$)/i.test(file.url);
+  const el=mediaNode(video?"video":"img");
+  if(video) { el.controls=true; el.preload="metadata"; el.playsInline=true; }
+  else { el.alt=title||file.name||"Снимка"; el.loading="lazy"; }
+  el.style.cssText="max-width:100%;object-fit:contain";
+  el.onerror=()=>el.replaceWith(preview?mediaNode("small","Файлът не е достъпен"):document.createTextNode(""));
+  if(/^https:\/\//i.test(file.url)||/^data:image\/(webp|jpeg|png|gif|avif);base64,/i.test(file.url)) el.src=file.url;
+  else el.hidden=true;
+  return el;
+}
+function showArticleFiles(article,item) {
+  const files=mediaList(item.media_urls);
+  if(item.image_url) files.unshift({url:item.image_url});
+  const unique=new Map(files.map(f=>[f.url,f]));
+  if(!unique.size)return;
+  const grid=mediaNode("div");
+  grid.className="public-media-grid";
+  for(const f of unique.values())grid.append(displayFile(f,item.title));
+  article.prepend(grid);
+}
+function chooseMedia(folder, imagesOnly, add) {
+  if(!canMedia(folder))return;
+  const d=mediaNode("dialog");
+  d.style.cssText="margin:auto;width:min(760px,94vw);max-height:85vh;border:0;border-radius:16px;padding:22px;color:#102747";
+  const heading=mediaNode("h3","Избор от хранилището");
+  const grid=mediaNode("div"),nav=mediaNode("div");
+  grid.className="public-media-grid";
+  d.append(heading,mediaButton("Затвори",()=>d.close()),nav,grid);
+  document.body.append(d);
+  d.onclose=()=>d.remove();
+  d.showModal();
+  let current=0;
+  async function list(path="",offset=0) {
+    const n=++current;
+    nav.replaceChildren();
+    if(path)nav.append(mediaButton("← Назад",()=>list(path.split("/").slice(0,-1).join("/"))));
+    grid.textContent="Зареждане…";
+    try {
+      const {data,error}=await mediaBucket.list(path,{limit:60,offset,sortBy:{column:"name",order:"asc"}});
+      if(error)throw error;
+      if(n!==current || !d.open)return;
+      grid.replaceChildren();
+      for(const row of data){
+        const full=path?path+"/"+row.name:row.name;
+        if(!row.id){
+          if(!path && !canMedia(row.name))continue;
+          const name=folders[row.name] || (row.name===window.MOS_STATE.user.id?"Моите файлове":row.name);
+          const btn=mediaButton("📁 "+name,()=>list(full));
+          btn.style.overflowWrap="anywhere";
+          grid.append(btn);
+          continue;
+        }
+        const type=row.metadata?.mimetype;
+        if(!Object.hasOwn(formats,type)||(imagesOnly&&!type.startsWith("image/"))) continue;
+        const file={path:full,name:row.name,type,url:mediaBucket.getPublicUrl(full).data.publicUrl};
+        const tile=mediaNode("div");
+        tile.style.overflowWrap="anywhere";
+        tile.append(displayFile(file,file.name,true),mediaNode("p",file.name),mediaButton("Избери",()=>{
+          if(canMedia(folder))add(file);
+          d.close();
+        }));
+        grid.append(tile);
+      }
+      if(!grid.childElementCount)grid.textContent="Няма подходящи файлове тук.";
+      if(offset)nav.append(mediaButton("Предишни",()=>list(path,offset-60)));
+      if(data.length===60)nav.append(mediaButton("Следващи",()=>list(path,offset+60)));
+    }catch(e){if(n===current)grid.textContent="Грешка при зареждане. "+e.message;}
+  }
+  list();
+}
+function mediaControl(key,folder,single=false) {
+  const input=$(key+(single?"-file":"-media"));
+  if(!input)return;
+  const field=single?$(key):null;
+  const preview=$(key+(single?"-preview":"-media-preview"));
+  const form=input.form, status=mediaNode("p");
+  status.setAttribute("role","status");
+  const types=Object.keys(formats).filter(t=>!single||t.startsWith("image/"));
+  input.accept=types.join(",");
+  input.required=false;
+  let attached=[],busy=false;
+  function paint(){
+    preview.replaceChildren();
+    const files=field?(field.value?[{url:field.value}]:[]):attached;
+    files.forEach((f,i)=>{
+      const tile=mediaNode("div");
+      tile.style.overflowWrap="anywhere";
+      tile.append(displayFile(f,f.name,true),mediaNode("small",f.name||""),mediaButton("Откачи",()=>{
+        if(field)field.value="";
+        else attached.splice(i,1);
+        paint();
+      }));
+      preview.append(tile);
+    });
+  }
+  function add(file){
+    if(field)field.value=file.url;
+    else if(!attached.some(f=>f.url===file.url))attached.push(file);
+    paint();
+    status.textContent="Избрано. Запази формуляра, за да приложиш промяната.";
+  }
+  selections.set(key,{get:()=>attached,set:files=>{input.value="";attached=mediaList(files);status.textContent="";paint();}});
+  field?.addEventListener("change",paint);
+  form.addEventListener("reset",()=>selections.get(key).set([]));
+  const pick=mediaButton("Избери от хранилището",()=>chooseMedia(folder,single,add));
+  const upload=mediaButton("Качи",async()=>{
+    if(busy||!canMedia(folder)){status.textContent="Нямаш разрешение за качване.";return;}
+    const files=Array.from(input.files);
+    if(!files.length){status.textContent="Първо избери файл от устройството.";return;}
+    if(files.some(f=>!types.includes(f.type)||!f.size||f.size>50*1024*1024)){
+      status.textContent="Избери поддържан, непразен файл до 50 MB.";return;
+    }
+    busy=true;
+    input.disabled=upload.disabled=pick.disabled=true;
+    const owner=window.MOS_STATE.user.id;
+    const member=$("team-user-select")?.value;
+    try{
+      for(const [i,f] of files.entries()){
+        if(!canMedia(folder)||owner!==window.MOS_STATE.user?.id)throw Error("Променен достъп.");
+        status.textContent="Качване "+(i+1)+" от "+files.length+"…";
+        const path=folder+"/"+owner+"/"+crypto.randomUUID()+"."+formats[f.type];
+        const {error}=await mediaBucket.upload(path,f,{contentType:f.type,upsert:false});
+        if(error)throw error;
+        if(owner!==window.MOS_STATE.user?.id || (folder==="team"&&member!==$("team-user-select").value))throw Error("Изборът е променен. Файлът е в хранилището.");
+        add({name:f.name,path,type:f.type,url:mediaBucket.getPublicUrl(path).data.publicUrl});
+      }
+    }catch(e){status.textContent="Качването спря. "+e.message;}
+    finally{busy=false;input.value="";input.disabled=upload.disabled=pick.disabled=false;}
+  });
+  const actions=mediaNode("div");
+  actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px";
+  actions.append(upload,pick);
+  preview.before(mediaNode("small","До 50 MB на файл. След качване всеки с линка може да отвори файла, дори при чернова."),actions,status);
+  form.addEventListener("submit",e=>{
+    if(busy||input.files.length||!canMedia(folder)){
+      e.preventDefault();e.stopImmediatePropagation();
+      status.textContent=busy?"Изчакай качването.":input.files.length?"Натисни „Качи“ преди запис.":"Нямаш разрешение за промяна.";
+    }
+  },true);
+}
+async function loadGallery(admin=false) {
+  if(admin&&!canMedia("gallery"))return;
+  const target=$(admin?"admin-gallery-list":"gallery-list");
+  if(!target)return;
+  let query=supabaseClient.from("mos_gallery").select("id,title,description,media_urls,published").order("created_at",{ascending:false});
+  if(!admin)query=query.eq("published",true);
+  const {data,error}=await query;
+  target.replaceChildren();
+  if(error||!data?.length){target.textContent=error?"Галерията не се зареди.":"Все още няма албуми.";return;}
+  target.classList.remove("empty-state","admin-empty");
+  for(const album of data){
+    const card=mediaNode("article");
+    card.append(mediaNode("h3",album.title),mediaNode("p",album.description));
+    showArticleFiles(card,album);
+    if(admin)card.append(mediaNode("p",album.published?"Публикуван":"Чернова"),mediaButton("Редактирай",()=>{
+      $("gallery-title").value=album.title;
+      $("gallery-description").value=album.description||"";
+      $("gallery-published").checked=album.published;
+      $("admin-gallery-form").dataset.editId=album.id;
+      selections.get("gallery").set(album.media_urls);
+      $("gallery-title").focus();
+    }));
+    target.append(card);
+  }
+}
+function setupMedia() {
+  mediaControl("news","news");
+  mediaControl("event","events");
+  mediaControl("gallery","gallery");
+  mediaControl("team-avatar","team",true);
+  mediaControl("setting-logo","branding",true);
+  mediaControl("setting-favicon","branding",true);
+  const form=$("admin-gallery-form"),status=$("gallery-admin-status");
+  form?.addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(!canMedia("gallery"))return;
+    const record={title:$("gallery-title").value.trim(),description:$("gallery-description").value.trim(),published:$("gallery-published").checked,media_urls:selections.get("gallery").get()};
+    if(!record.title||!record.media_urls.length)return showMessage(status,"Добави заглавие и поне един файл.");
+    const id=form.dataset.editId;
+    const table=supabaseClient.from("mos_gallery");
+    const save=id?table.update(record).eq("id",id):table.insert({...record,created_by:window.MOS_STATE.user.id});
+    const {error}=await save.select("id").single();
+    if(error)return showMessage(status,error.message);
+    form.reset();
+    delete form.dataset.editId;
+    showMessage(status,"Албумът е запазен.",true);
+    await Promise.all([loadGallery(),loadGallery(true)]);
+  });
+  loadGallery();
+}
+
+setupMedia();
 loadPublicSiteSettings();
 checkExistingSession();
 loadNews();
