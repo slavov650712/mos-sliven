@@ -218,102 +218,198 @@ async function getUserPermissions(profile) {
   };
 }
 
-async function getMailboxPermissions(profile) {
-  if (profile.role === "super_admin") return [];
-
-  const { data, error } = await supabaseClient
-    .from("mos_mailbox_permissions")
-    .select("mailbox_id, can_read, can_send, can_manage")
-    .eq("user_id", profile.id);
-
-  if (error) {
-    console.error(error);
-    return [];
-  }
-
-  return (data || []).map(item => ({
-    mailboxId: item.mailbox_id,
-    canRead: item.can_read,
-    canSend: item.can_send,
-    canManage: item.can_manage
-  }));
+// Отделни раздели с обща сесия на един адрес.
+const portalParam = new URLSearchParams(location.search).get("portal");
+const portal = ["admin","mail","google"].includes(portalParam) ? portalParam : "site";
+const portalHref = name => name === "site" ? "/" : "/?portal=" + name;
+const privateTab = portal === "admin" || portal === "mail";
+const returnKey = "mos-google-tab";
+function takeGoogleReturn() {
+  try {
+    const started = Number(sessionStorage.getItem(returnKey));
+    sessionStorage.removeItem(returnKey);
+    return portal === "site" && started > 0 && Date.now() - started < 900000;
+  } catch { return false; }
 }
-
-async function handleAuthenticatedUser(user) {
-  if (!user) {
-    showLoggedOutMenu();
+let returningFromGoogle = takeGoogleReturn();
+const oauthFailure = new URLSearchParams(location.hash.slice(1)).has("error") ||
+  new URLSearchParams(location.search).has("error");
+function destination(access) {
+  return access.adminPanel ? "admin" : access.staffMail ? "mail" : "site";
+}
+function separateLink(link, name) {
+  link.removeAttribute("data-page");
+  link.href = portalHref(name);
+  link.target = "_blank";
+  link.rel = "noopener";
+}
+function switchScreen(key) {
+  document.querySelectorAll("[data-view]").forEach(el => el.hidden = el.dataset.view !== key);
+}
+function showPortalGate(message, login = false) {
+  switchScreen("вход");
+  $("google-login").hidden = !login;
+  $("login-message").textContent = message;
+  $("staff-mailbox-list").replaceChildren();
+  if (privateTab) $("login-nav-link").hidden = true;
+}
+function renderPortal() {
+  if (!privateTab) return;
+  const admin = portal === "admin";
+  const allowed = admin ? window.MOS_ACCESS.adminPanel : window.MOS_ACCESS.staffMail;
+  $("admin-panel-nav-link").hidden = admin || !window.MOS_ACCESS.adminPanel;
+  $("staff-mail-nav-link").hidden = !admin || !window.MOS_ACCESS.staffMail;
+  if (!allowed) {
+    showPortalGate("Профилът ти няма достъп до тази страница.");
     return;
   }
+  switchScreen(admin ? "админ-панел" : "служебна-поща");
+}
+async function renderMail() {
+  const box = $("staff-mailbox-list");
+  const user = window.MOS_STATE.user;
+  box.textContent = "Проверяваме пощенските кутии…";
+  const {data,error} = await supabaseClient.rpc("mos_my_active_mailboxes");
+  if (user !== window.MOS_STATE.user || !window.MOS_ACCESS.staffMail) return;
+  box.replaceChildren();
+  if (error) { box.textContent = "Списъкът с пощенски кутии не се зареди."; return; }
+  if (!data?.length) {
+    box.textContent = "Към профила ти все още няма активна пощенска кутия.";
+    return;
+  }
+  for (const mailbox of data) {
+    const row = mediaNode("p", [mailbox.label, mailbox.address].filter(Boolean).join(" · "));
+    box.append(row);
+  }
+  box.append(mediaNode("small","Изпращането и получаването на писма още не са свързани."));
+}
+function setupPortals() {
+  const panel = $("admin-panel-nav-link"), mail = $("staff-mail-nav-link");
+  separateLink(panel, "admin");
+  separateLink(mail, "mail");
+  const google = $("google-login");
+  google.addEventListener("click", () => {
+    if (portal === "site") {
+      const link = document.createElement("a");
+      separateLink(link,"google");
+      link.click();
+      showMessage($("login-message"), "Входът продължава в нов раздел.", true);
+    } else {
+      location.assign(portalHref("google"));
+    }
+  });
+  if (portal === "site") {
+    const oldPage = () => {
+      const key = location.hash.slice(1);
+      if (key === encodeURIComponent("админ-панел")) location.replace(portalHref("admin"));
+      if (key === encodeURIComponent("служебна-поща")) location.replace(portalHref("mail"));
+    };
+    oldPage();
+    window.addEventListener("hashchange",oldPage);
+    if (returningFromGoogle) showPortalGate("Завършваме входа…");
+    return;
+  }
+  const header = document.querySelector("header.header");
+  const brand = header.querySelector(".brand");
+  separateLink(brand,"site");
+  header.querySelector(".navigation").hidden = true;
+  $("login-nav-link").hidden = true;
+  document.title = ({admin:"Панел",mail:"Имейл",google:"Вход с Google"})[portal] + " | МОС – Сливен";
+  if (portal === "admin") {
+    mail.textContent = "Имейл";
+    mail.title = "Отвори служебната поща в нов раздел";
+    header.prepend(mail);
+    mail.style.cssText = "background:#145ba3;color:white;display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:12px;font-weight:700";
+    header.style.cssText = "display:flex;justify-content:flex-start;align-items:center;gap:20px;flex-wrap:wrap";
+    $("user-menu").style.marginLeft="auto";
+  }
+  showPortalGate("Проверяваме достъпа…");
+  const restore = () => {
+    if (privateTab && window.MOS_STATE.profile) renderPortal();
+    else showPortalGate("Влез с Google, за да продължиш.",true);
+  };
+  window.addEventListener("hashchange",restore);
+  window.addEventListener("popstate",restore);
+}
+async function startGoogle() {
+  try {
+    sessionStorage.setItem(returnKey,String(Date.now()));
+    showPortalGate("Пренасочваме към Google…");
+    const { error } = await supabaseClient.auth.signInWithOAuth({
+      provider:"google", options:{redirectTo: MOS_CONFIG.siteUrl}
+    });
+    if (error) throw error;
+  } catch {
+    showPortalGate("Входът не започна. Разреши бисквитките и опитай отново.",true);
+  }
+}
 
+let authRevision = 0;
+async function handleAuthenticatedUser(user) {
+  const revision = ++authRevision;
+  if (!user) { showLoggedOutMenu(); return; }
   window.MOS_STATE.loading = true;
-
   try {
     const profile = await getApprovedProfile(user);
     const permissions = await getUserPermissions(profile);
-    const mailboxes = await getMailboxPermissions(profile);
-
-    showLoggedInMenu(user, profile, permissions, mailboxes);
-    await refreshCredits();
-    await loadGallery();
-
-    showMessage($("login-message"), "Успешно влизане!", true);
-
-    if (permissions.admin_panel_access) {
-      await loadDashboard();
-    }
-
-    await loadNews();
-    await loadEvents();
-
+    if (revision !== authRevision) return;
+    showLoggedInMenu(user,profile,permissions,[]);
   } catch (error) {
+    if (revision !== authRevision) return;
+    returningFromGoogle = false;
     showLoggedOutMenu();
-    showMessage($("login-message"), error.message);
     await supabaseClient.auth.signOut();
+    showPortalGate(error.message,true);
+    return;
   }
-}
-
-/* =====================================================
-   GOOGLE ВХОД И ИЗХОД
-===================================================== */
-
-if ($("google-login")) {
-  $("google-login").addEventListener("click", async () => {
-    showMessage($("login-message"), "Пренасочваме към Google...", true);
-
-    const { error } = await supabaseClient.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: MOS_CONFIG.siteUrl }
-    });
-
-    if (error) {
-      showMessage($("login-message"), error.message);
-    }
-  });
-}
-
-if ($("logout-button")) {
-  $("logout-button").addEventListener("click", async () => {
-    const { error } = await supabaseClient.auth.signOut();
-
-    if (error) {
-      alert("Неуспешно излизане.");
+  if (returningFromGoogle || portal === "google") {
+    returningFromGoogle = false;
+    const target = destination(window.MOS_ACCESS);
+    if (target !== "site" || portal === "google") {
+      location.replace(portalHref(target));
       return;
     }
-
-    showLoggedOutMenu();
-
-    document.querySelector('[data-page="начало"]')?.click();
-  });
+    switchScreen("начало");
+  }
+  if (privateTab) {
+    renderPortal();
+    if (portal === "mail") {
+      if (window.MOS_ACCESS.staffMail) await renderMail();
+      return;
+    }
+    if (!window.MOS_ACCESS.adminPanel) return;
+    await refreshCredits();
+    if (revision === authRevision) await loadDashboard();
+    return;
+  }
+  if (!$("page-вход").hidden) document.querySelector('[data-page="начало"]')?.click();
+  await refreshCredits();
+  if (revision === authRevision) await Promise.all([loadNews(),loadEvents(),loadGallery()]);
 }
 
+function endLogin() {
+  ++authRevision;
+  returningFromGoogle = false;
+  showLoggedOutMenu();
+  document.querySelectorAll("dialog[open]").forEach(dialog=>dialog.close());
+  if (privateTab || portal === "google") showPortalGate("Влез с Google, за да продължиш.",true);
+  else $("google-login").hidden = false;
+}
+$("logout-button").addEventListener("click", async () => {
+  const {error} = await supabaseClient.auth.signOut();
+  if (error) { alert("Неуспешно излизане."); return; }
+  endLogin();
+  location.replace("/");
+});
+let sessionReady = false;
 supabaseClient.auth.onAuthStateChange((event, session) => {
-  if (event === "SIGNED_OUT") {
-    showLoggedOutMenu();
-  } else if (
-    (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") &&
-    session?.user
-  ) {
-    setTimeout(() => handleAuthenticatedUser(session.user), 0);
+  if (event === "SIGNED_OUT") endLogin();
+  else if (sessionReady && session?.user && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) {
+    if (event === "SIGNED_IN" && window.MOS_STATE.user?.id === session.user.id) return;
+    const revision = authRevision;
+    setTimeout(() => {
+      if (revision === authRevision) handleAuthenticatedUser(session.user);
+    },0);
   }
 });
 
@@ -1322,15 +1418,19 @@ async function loadDashboard() {
 
 async function checkExistingSession() {
   showLoggedOutMenu();
-
-  const { data, error } = await supabaseClient.auth.getSession();
-
-  if (error || !data.session) {
-    window.MOS_STATE.loading = false;
+  if (portal !== "site") $("login-nav-link").hidden = true;
+  const {data,error} = await supabaseClient.auth.getSession();
+  sessionReady = true;
+  if (!error && data.session) {
+    await handleAuthenticatedUser(data.session.user);
     return;
   }
-
-  await handleAuthenticatedUser(data.session.user);
+  window.MOS_STATE.loading = false;
+  if (portal === "google") return startGoogle();
+  if (privateTab || returningFromGoogle || oauthFailure) {
+    returningFromGoogle = false;
+    showPortalGate(privateTab ? "Влез с Google, за да продължиш." : "Входът не завърши. Опитай отново.",true);
+  }
 }
 
 /* =====================================================
@@ -1556,11 +1656,14 @@ function setupMedia() {
     showMessage(status,"Албумът е запазен.",true);
     await Promise.all([loadGallery(),loadGallery(true)]);
   });
-  loadGallery();
 }
 
-setupMedia();
+setupPortals();
+if (portal === "admin") setupMedia();
 loadPublicSiteSettings();
 checkExistingSession();
-loadNews();
-loadEvents();
+if (portal === 'site') {
+  loadNews();
+  loadEvents();
+  loadGallery();
+}
