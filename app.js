@@ -70,8 +70,41 @@ function escapeHTML(value) {
 }
 
 function isSuperAdmin() {
-  return window.MOS_STATE.profile?.role === "super_admin";
+  const {user,profile} = window.MOS_STATE;
+  return !!user?.id && profile?.id === user.id &&
+    profile.status === "approved" && profile.role === "super_admin";
 }
+
+function canOpenSettings() {
+  return portal === "admin" && window.MOS_ACCESS.adminPanel && isSuperAdmin();
+}
+
+function syncSettingsAccess() {
+  const allowed = canOpenSettings();
+  const tab = document.querySelector('[data-admin-tab="settings"]');
+  const section = document.querySelector('[data-admin-section="settings"]');
+  if (tab) {
+    tab.hidden = !allowed;
+    tab.disabled = !allowed;
+  }
+  if (!section) return;
+  section.inert = !allowed;
+  if (allowed) return;
+  const wasOpen = !section.hidden;
+  section.hidden = true;
+  MOS_SITE_SETTINGS_CACHE = {};
+  $("admin-settings-form")?.reset();
+  $("settings-admin-status")?.replaceChildren();
+  if (wasOpen) document.querySelector('[data-admin-tab="dashboard"]')?.click();
+}
+
+document.addEventListener("click", event => {
+  if (event.target.closest('[data-admin-tab="settings"]') && !canOpenSettings()) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    syncSettingsAccess();
+  }
+}, true);
 
 function hasPermission(name) {
   return isSuperAdmin() ||
@@ -140,6 +173,7 @@ function showLoggedOutMenu() {
   if ($("admin-panel-nav-link")) $("admin-panel-nav-link").hidden = true;
   if ($("staff-mail-nav-link")) $("staff-mail-nav-link").hidden = true;
   resetAccess();
+  syncSettingsAccess();
 }
 
 function showLoggedInMenu(user, profile, permissions, mailboxes) {
@@ -177,6 +211,7 @@ function showLoggedInMenu(user, profile, permissions, mailboxes) {
   }
 
   updateAdminNavigation();
+  syncSettingsAccess();
 }
 
 async function getMembershipProfile(user) {
@@ -1305,9 +1340,7 @@ function updateFavicon(url) {
 
 async function loadPublicSiteSettings() {
   const { data, error } = await supabaseClient
-    .from("mos_site_settings")
-    .select("organization_name, site_description, logo_url, favicon_url")
-    .eq("id", 1)
+    .rpc("mos_public_branding")
     .maybeSingle();
 
   if (error) {
@@ -1316,8 +1349,6 @@ async function loadPublicSiteSettings() {
   }
 
   if (!data) return;
-
-  MOS_SITE_SETTINGS_CACHE = { ...data };
 
   updateSiteLogo(data.logo_url);
   updateFavicon(data.favicon_url);
@@ -1334,7 +1365,8 @@ async function loadPublicSiteSettings() {
 ===================================================== */
 
 async function loadSiteSettings() {
-  if (!isSuperAdmin()) return;
+  if (!canOpenSettings()) return;
+  const owner = window.MOS_STATE.profile;
 
   const { data, error } = await supabaseClient
     .from("mos_site_settings")
@@ -1342,7 +1374,12 @@ async function loadSiteSettings() {
     .eq("id", 1)
     .maybeSingle();
 
-  if (error || !data) return;
+  if (!canOpenSettings() || owner !== window.MOS_STATE.profile) return;
+  if (error || !data) {
+    syncSettingsAccess();
+    showMessage($("settings-admin-status"), "Настройките не се заредиха. Провери достъпа си.");
+    return;
+  }
 
   MOS_SITE_SETTINGS_CACHE = { ...data };
 
@@ -1376,7 +1413,7 @@ if ($("admin-settings-form")) {
   $("admin-settings-form").addEventListener("submit", async event => {
     event.preventDefault();
 
-    if (!isSuperAdmin()) {
+    if (!canOpenSettings()) {
       showMessage($("settings-admin-status"), "Само главният администратор може да променя настройките.");
       return;
     }
@@ -1405,6 +1442,7 @@ if ($("admin-settings-form")) {
       return;
     }
 
+    if (!canOpenSettings() || window.MOS_STATE.user.id !== record.updated_by) return;
     MOS_SITE_SETTINGS_CACHE = { ...MOS_SITE_SETTINGS_CACHE, ...record };
     updateSiteLogo(record.logo_url);
     updateFavicon(record.favicon_url);
@@ -1715,6 +1753,7 @@ function setupMedia() {
   });
 }
 
+syncSettingsAccess();
 setupPortals();
 if (portal === "admin") {
   setupMedia();
