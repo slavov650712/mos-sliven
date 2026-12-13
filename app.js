@@ -179,7 +179,7 @@ function showLoggedInMenu(user, profile, permissions, mailboxes) {
   updateAdminNavigation();
 }
 
-async function getApprovedProfile(user) {
+async function getMembershipProfile(user) {
   const { data, error } = await supabaseClient
     .from("profiles")
     .select("id, full_name, role, status")
@@ -189,8 +189,8 @@ async function getApprovedProfile(user) {
   if (error) throw new Error("Грешка при проверка на профила.");
   if (!data) throw new Error("Не е намерен профилът ти.");
 
-  if (data.status !== "approved") {
-    throw new Error(data.status === "rejected" ? "Профилът няма активен достъп." : "Профилът ти все още чака одобрение.");
+  if (data.status !== "approved" && data.status !== "pending" && data.status !== "rejected") {
+    throw new Error("Профилът няма активен достъп.");
   }
 
   return data;
@@ -350,7 +350,14 @@ async function handleAuthenticatedUser(user) {
   if (!user) { showLoggedOutMenu(); return; }
   window.MOS_STATE.loading = true;
   try {
-    const profile = await getApprovedProfile(user);
+    const profile = await getMembershipProfile(user);
+    if (revision !== authRevision) return;
+    if (profile.status !== "approved") {
+      returningFromGoogle = false;
+      showMembershipRequest(profile);
+      return;
+    }
+    $("membership-request")?.remove();
     const permissions = await getUserPermissions(profile);
     if (revision !== authRevision) return;
     showLoggedInMenu(user,profile,permissions,[]);
@@ -387,7 +394,45 @@ async function handleAuthenticatedUser(user) {
   if (revision === authRevision) await Promise.all([loadNews(),loadEvents(),loadGallery()]);
 }
 
+function showMembershipRequest(profile) {
+  showLoggedOutMenu();
+  $("membership-request")?.remove();
+  $("login-nav-link").hidden = portal !== "site";
+  const waiting = profile.status === "pending";
+  showPortalGate(waiting ? "Заявката ти чака одобрение от главния администратор." :
+    "Нямаш активно членство. Можеш да подадеш нова заявка за одобрение.");
+  const actions = mediaNode("div");
+  actions.id = "membership-request";
+  actions.style.cssText = "display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:20px auto";
+  $("login-message").after(actions);
+  const leave = mediaButton("Изход", () => $("logout-button").click());
+  if (!waiting && profile.role === "member") {
+    const send = mediaButton("Подай нова заявка", async () => {
+      if (send.disabled) return;
+      send.disabled = leave.disabled = true;
+      try {
+        const {data,error} = await supabaseClient.rpc("mos_request_membership_again");
+        if (error) throw error;
+        if (!actions.isConnected) return;
+        if (data) {
+          send.remove();
+          showMessage($("login-message"), "Заявката е изпратена. След одобрение влез отново с Google.", true);
+        } else {
+          const {data:sessionInfo} = await supabaseClient.auth.getSession();
+          if (sessionInfo.session) await handleAuthenticatedUser(sessionInfo.session.user);
+          else endLogin();
+        }
+      } catch {
+        showMessage($("login-message"), "Заявката не беше изпратена. Опитай отново.");
+        send.disabled = false;
+      } finally { leave.disabled = false; }
+    });
+    actions.append(send);
+  }
+  actions.append(leave);
+}
 function endLogin() {
+  $("membership-request")?.remove();
   ++authRevision;
   returningFromGoogle = false;
   showLoggedOutMenu();
@@ -791,6 +836,7 @@ async function loadMembers() {
   const { data, error } = await supabaseClient
     .from("profiles")
     .select("id, full_name, role, status, created_at")
+    .eq("status", "approved")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -819,11 +865,15 @@ async function loadMembers() {
       option.value = member.id;
       option.textContent =
         (member.full_name || "Без име") +
-        " – " + member.status;
+        " – активен";
       element.append(option);
     });
 
-    if (previous) element.value = previous;
+    if (previous && data.some(m => m.id === previous)) element.value = previous;
+    else if (previous && element === teamSelect) {
+      $("admin-member-details-form")?.reset();
+      selections.get("team-avatar")?.set([]);
+    }
   });
 
   updateMembershipControl();
@@ -834,15 +884,13 @@ async function loadMembers() {
     (data || []).forEach(member => {
       const line = document.createElement("p");
       line.textContent =
-        `${member.full_name || "Без име"} – ${member.role} – ${member.status}`;
+        `${member.full_name || "Без име"} – ${member.role}`;
       details.append(line);
     });
   }
 
-  const pending = data.filter(member => member.status === "pending").length;
 
   if ($("stat-members")) $("stat-members").textContent = data.length;
-  if ($("stat-pending")) $("stat-pending").textContent = pending;
 }
 
 async function loadMemberPermissions(userId) {
@@ -976,6 +1024,7 @@ async function loadMemberApprovalList() {
   const { data, error } = await supabaseClient
     .from("profiles")
     .select("id, full_name, role, status, created_at")
+    .eq("status", "pending")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -984,6 +1033,8 @@ async function loadMemberApprovalList() {
   }
 
   container.replaceChildren();
+  if (!data?.length) container.textContent = "Няма чакащи заявки.";
+  if ($("stat-pending")) $("stat-pending").textContent = data?.length ?? 0;
 
   (data || []).forEach(member => {
     const row = document.createElement("div");
@@ -991,11 +1042,11 @@ async function loadMemberApprovalList() {
 
     const info = document.createElement("span");
     info.textContent =
-      `${member.full_name || "Без име"} – ${member.status}`;
+      `${member.full_name || "Без име"} – чака одобрение`;
 
     row.append(info);
 
-    if (member.status !== "approved") {
+    if (member.status === "pending") {
       const approve = document.createElement("button");
       approve.textContent = "Одобри";
       approve.addEventListener("click", () => updateMemberStatus(member.id, "approved"));
@@ -1017,15 +1068,15 @@ async function updateMemberStatus(userId, status) {
   const { error } = await supabaseClient
     .from("profiles")
     .update({ status })
-    .eq("id", userId);
+    .eq("id", userId)
+    .eq("status", "pending")
+    .select("id").single();
 
   if (error) {
     alert("Грешка: " + error.message);
     return;
   }
 
-  await loadMembers();
-  await loadMemberApprovalList();
   await loadDashboard();
 }
 
@@ -1036,9 +1087,14 @@ async function updateMemberStatus(userId, status) {
 async function loadTeamAdmin() {
   if (!hasPermission("can_manage_team") && !hasPermission("can_manage_members")) return;
 
+  const {data:active, error:memberError} = await supabaseClient.from("profiles").select("id").eq("status","approved");
+  const list = $("admin-team-list");
+  if (list) list.replaceChildren();
+  if (memberError || !active?.length) return;
   const { data, error } = await supabaseClient
     .from("mos_member_details")
     .select("*")
+    .in("user_id",active.map(p=>p.id))
     .order("display_order", { ascending: true });
 
   if (error) {
@@ -1070,6 +1126,7 @@ if ($("team-user-select")) {
       .eq("user_id", userId)
       .maybeSingle();
 
+    if ($("team-user-select").value !== userId) return;
     $("team-position").value = data?.position || "";
     $("team-phone").value = data?.phone || "";
     $("team-avatar").value = data?.avatar_url || "";
@@ -1398,7 +1455,7 @@ async function loadDashboard() {
   }
 
   const [members, pending, news, events] = await Promise.all([
-    supabaseClient.from("profiles").select("id", { count: "exact", head: true }),
+    supabaseClient.from("profiles").select("id", { count: "exact", head: true }).eq("status", "approved"),
     supabaseClient.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending"),
     supabaseClient.from("mos_posts").select("id", { count: "exact", head: true }),
     supabaseClient.from("mos_events").select("id", { count: "exact", head: true })
@@ -1659,7 +1716,11 @@ function setupMedia() {
 }
 
 setupPortals();
-if (portal === "admin") setupMedia();
+if (portal === "admin") {
+  setupMedia();
+  document.querySelector('[data-admin-tab="registrations"]')?.addEventListener("click",loadMemberApprovalList);
+  document.querySelector('[data-admin-tab="members"]')?.addEventListener("click",loadMembers);
+}
 loadPublicSiteSettings();
 checkExistingSession();
 if (portal === 'site') {
