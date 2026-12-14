@@ -749,7 +749,7 @@ if ($("admin-news-form")) {
           author_id: window.MOS_STATE.user.id
         });
 
-    const { error } = await query;
+    const { error } = await query.select("id").single();
 
     if (error) {
       showMessage($("news-admin-status"), error.message);
@@ -770,6 +770,20 @@ if ($("admin-news-form")) {
    СЪБИТИЯ
 ===================================================== */
 
+const sofiaClock=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Sofia",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+function sofiaInput(utc){
+  return utc?sofiaClock.format(new Date(utc)).replace(" ","T"):"";
+}
+function sofiaUTC(value,previous){
+  if(!value)return null;
+  if(previous && sofiaInput(previous)===value)return previous;
+  const wall=Date.parse(value+"Z");
+  for(const hours of [3,2]){
+    const utc=new Date(wall-hours*3600000);
+    if(Number.isFinite(utc.getTime())&&sofiaInput(utc)===value)return utc.toISOString();
+  }
+  return null;
+}
 async function loadEvents() {
   const container = $("events-list");
   if (!container) return;
@@ -803,7 +817,7 @@ async function loadEvents() {
 
     details.textContent = [
       item.event_date
-        ? new Date(item.event_date).toLocaleString("bg-BG")
+        ? new Date(item.event_date).toLocaleString("bg-BG",{timeZone:"Europe/Sofia",dateStyle:"medium",timeStyle:"short"})+" ч."
         : "",
       item.location || ""
     ].filter(Boolean).join(" • ");
@@ -847,12 +861,10 @@ async function loadAdminEvents() {
       $("event-title").value = item.title || "";
       $("event-description").value = item.description || "";
       $("event-location").value = item.location || "";
-      $("event-date").value = item.event_date
-        ? item.event_date.slice(0, 16)
-        : "";
-      $("event-end-date").value = item.end_date
-        ? item.end_date.slice(0, 16)
-        : "";
+      $("event-date").value=sofiaInput(item.event_date);
+      $("event-end-date").value=sofiaInput(item.end_date);
+      $("event-date").dataset.original=item.event_date||"";
+      $("event-end-date").dataset.original=item.end_date||"";
       $("event-published").checked = item.published === true;
       $("admin-event-form").dataset.editId = item.id;
     });
@@ -876,7 +888,7 @@ async function loadAdminEvents() {
       }
     });
 
-    row.append(title, edit, remove);
+    row.append(title,mediaNode("span",item.published?"Публикувано":"Чернова"), edit, remove);
     creditLine(row, "mos_events", item.id);
     container.append(row);
   });
@@ -897,12 +909,18 @@ if ($("admin-event-form")) {
       title: $("event-title").value.trim(),
       description: $("event-description").value.trim(),
       location: $("event-location").value.trim(),
-      event_date: $("event-date").value || null,
-      end_date: $("event-end-date").value || null,
+      event_date: sofiaUTC($("event-date").value,$("event-date").dataset.original),
+      end_date: sofiaUTC($("event-end-date").value,$("event-end-date").dataset.original),
       media_urls: selections.get("event").get(),
       published: $("event-published").checked
     };
 
+    if(($("event-date").value&&!record.event_date)||($("event-end-date").value&&!record.end_date)){
+      showMessage($("events-admin-status"),"Невалиден час в България. Провери смяната на часовото време.");return;
+    }
+    if(record.end_date && Date.parse(record.end_date)<=Date.parse(record.event_date)){
+      showMessage($("events-admin-status"),"Краят трябва да бъде след началото.");return;
+    }
     if (!record.title || !record.event_date) {
       showMessage($("events-admin-status"), "Попълни заглавие и дата.");
       return;
@@ -913,7 +931,7 @@ if ($("admin-event-form")) {
       ? supabaseClient.from("mos_events").update(record).eq("id", editId)
       : supabaseClient.from("mos_events").insert(record);
 
-    const { error } = await query;
+    const { error } = await query.select("id").single();
 
     if (error) {
       showMessage($("events-admin-status"), error.message);
@@ -1272,7 +1290,7 @@ async function loadTeamAdmin() {
   (data || []).forEach(member => {
     const row = document.createElement("p");
     row.textContent =
-      `${member.position || "Член"} – ${member.is_visible_on_website ? "Показва се" : "Скрит"}`;
+      `${active.find(p=>p.id===member.user_id)?.full_name || "Без име"} · ${member.position || "Член"} – ${member.is_visible_on_website ? "Показва се" : "Скрит"}`;
     container.append(row);
   });
 }
@@ -2007,6 +2025,10 @@ if (portal === "admin") {
   setupMedia();
   setupInitiatives();
   setupDocs();
+  $("event-date")?.closest("label")?.after(mediaNode("small","Началният и крайният час са по българско време."));
+  $("admin-event-form")?.addEventListener("reset",()=>{delete $("event-date").dataset.original;delete $("event-end-date").dataset.original;});
+  $("team-admin-status")?.after(Object.assign(mediaNode("div"),{id:"admin-team-list",className:"admin-list"}));
+  $("setting-email")?.closest("label")?.after(mediaNode("small","На сайта се показва само контакт с адрес @mossliven.com."));
   document.querySelector('[data-admin-tab="notifications"]')?.addEventListener("click",loadNotifications);
   document.querySelector('[data-admin-tab="audit"]')?.addEventListener("click",loadAuditLog);
   $("team-visible")?.closest("label")?.after(mediaNode("small","На сайта се показват името, позицията, снимката и биографията. Телефонът остава скрит."));
