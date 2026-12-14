@@ -79,7 +79,7 @@ function canOpenSettings() {
   const { user, profile } = window.MOS_STATE;
   return portal === "admin" && window.MOS_ACCESS.adminPanel === true &&
     !!user?.id && profile?.id === user.id && profile.status === "approved" &&
-    (profile.role === "admin" || profile.role === "super_admin");
+    ((profile.role === "admin" && profile.admin_unit === "youth") || profile.role === "super_admin");
 }
 
 function syncMemberAccess() {
@@ -108,7 +108,32 @@ document.addEventListener("click",event=>{
   }
 },true);
 
+function syncRegistrationsAccess(){
+  const allowed=hasPermission("can_view_registrations");
+  const tab=document.querySelector('[data-admin-tab="registrations"]');
+  const section=document.querySelector('[data-admin-section="registrations"]');
+  const card=$("stat-pending")?.closest(".admin-stat");
+  if(card){card.hidden=!allowed;card.style.display=allowed?"":"none";}
+  if(tab)tab.disabled=tab.hidden=!allowed;
+  if(!section)return;
+  section.inert=!allowed;
+  if(allowed)return;
+  const wasOpen=!section.hidden;
+  section.hidden=true;
+  $("admin-registrations-list")?.replaceChildren();
+  $("stat-pending")?.replaceChildren();
+  if(wasOpen)document.querySelector('[data-admin-tab="dashboard"]')?.click();
+}
+document.addEventListener("click",event=>{
+  if(event.target.closest('[data-admin-tab="registrations"]') && !hasPermission("can_view_registrations")){
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    syncRegistrationsAccess();
+  }
+},true);
+
 function syncSettingsAccess() {
+  syncRegistrationsAccess();
   const allowed = canOpenSettings();
   const tab = document.querySelector('[data-admin-tab="settings"]');
   const section = document.querySelector('[data-admin-section="settings"]');
@@ -136,6 +161,7 @@ document.addEventListener("click", event => {
 }, true);
 
 function hasPermission(name) {
+  if(name==="can_view_registrations" && !canOpenSettings()) return false;
   return isSuperAdmin() ||
     window.MOS_ACCESS.permissions?.[name] === true;
 }
@@ -998,12 +1024,13 @@ function renderRights() {
   for(const key of PERMISSION_KEYS){
     const box=permissionBox(key);
     if(!box)continue;
-    box.checked=admin && (key==="can_manage_members" ? picker.value==="youth" : baseline[key]===true);
-    box.disabled=!editable || !admin || key==="can_manage_members";
+    const blocked=key==="can_view_registrations" && picker.value!=="youth";
+    box.checked=!blocked && admin && (key==="can_manage_members" ? picker.value==="youth" : baseline[key]===true);
+    box.disabled=blocked || !editable || !admin || key==="can_manage_members";
   }
   $("save-member-permissions").disabled=!editable;
   $("role-help").textContent=!editable ? (picker.value ? "Този профил е защитен." : "Избери одобрен член.") :
-    admin ? "Настройките са достъпни през панела. Само Супер администратор и Админ Младежки дом управляват роли и права. За качване и избор на файлове отметни съответния раздел. Достъпът до поща се задава отделно." :
+    admin ? "Само Супер администратор и Админ Младежки дом имат достъп до настройките и управлението на роли. Админ МОС няма достъп до регистрации. За качване и избор на файлове отметни съответния раздел. Достъпът до поща се задава отделно." :
     "Членът няма административни права. При запис всички отметки за достъп ще бъдат нулирани.";
 }
 async function loadMemberPermissions(userId) {
@@ -1063,7 +1090,7 @@ function setupRoles(){
     const rights={};
     for(const key of PERMISSION_KEYS)rights[key]=chosen!=="member" && permissionBox(key)?.checked===true;
     const summary=chosen==="member" ? "Всички права за управление, панел и поща ще бъдат изключени." :
-      rights.admin_panel_access ? (chosen==="youth" ? "Ще управлява настройките и правата на Админ МОС и Член." : "Ще управлява настройките без достъп до „Членове и права“.") :
+      rights.admin_panel_access ? (chosen==="youth" ? "Ще управлява настройките и правата на Админ МОС и Член." : "Няма да има достъп до „Регистрации“, „Настройки“ и „Членове и права“.") :
       "Достъпът до панела остава изключен.";
     if(!confirm((person.full_name||person.id)+" → "+roleNames[chosen]+". "+summary+" Да запазя ли?"))return;
     const status=$("permissions-status");
@@ -1139,6 +1166,7 @@ async function loadMemberApprovalList() {
     .eq("status", "pending")
     .order("created_at", { ascending: false });
 
+  if (!isSuperAdmin()) return;
   if (error) {
     container.textContent = error.message;
     return;
@@ -1502,7 +1530,7 @@ if ($("admin-settings-form")) {
     event.preventDefault();
 
     if (!canOpenSettings()) {
-      showMessage($("settings-admin-status"), "Само одобрени администратори с достъп до панела могат да променят настройките.");
+      showMessage($("settings-admin-status"), "Настройките са достъпни само за Супер администратор и Админ Младежки дом с достъп до панела.");
       return;
     }
 
@@ -1585,13 +1613,13 @@ async function loadDashboard() {
 
   const [members, pending, news, events] = await Promise.all([
     supabaseClient.from("profiles").select("id", { count: "exact", head: true }).eq("status", "approved"),
-    supabaseClient.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    hasPermission("can_view_registrations") ? supabaseClient.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending") : null,
     supabaseClient.from("mos_posts").select("id", { count: "exact", head: true }),
     supabaseClient.from("mos_events").select("id", { count: "exact", head: true })
   ]);
 
   if ($("stat-members")) $("stat-members").textContent = members.count ?? "–";
-  if ($("stat-pending")) $("stat-pending").textContent = pending.count ?? "–";
+  if (pending && hasPermission("can_view_registrations") && $("stat-pending")) $("stat-pending").textContent = pending.count ?? "–";
   if ($("stat-news")) $("stat-news").textContent = news.count ?? "–";
   if ($("stat-events")) $("stat-events").textContent = events.count ?? "–";
 
