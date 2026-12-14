@@ -220,7 +220,7 @@ function showLoggedInMenu(user, profile, permissions, mailboxes) {
 async function getMembershipProfile(user) {
   const { data, error } = await supabaseClient
     .from("profiles")
-    .select("id, full_name, role, status")
+    .select("id, full_name, role, admin_unit, status")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -238,6 +238,7 @@ async function getUserPermissions(profile) {
   if (profile.role === "super_admin") {
     return Object.fromEntries(PERMISSION_KEYS.map(key => [key, true]));
   }
+  if(profile.role!=="admin" || !["mos","youth"].includes(profile.admin_unit)) return {...defaultPermissions};
 
   const { data, error } = await supabaseClient
     .from("mos_user_permissions")
@@ -516,7 +517,7 @@ function updateAdminNavigation() {
       audit: "can_view_audit_log"
     };
 
-    const allowed = !permissionMap[name] || hasPermission(permissionMap[name]);
+    const allowed = name==="members" ? canAssignRoles() : !permissionMap[name] || hasPermission(permissionMap[name]);
 
     if (!allowed) {
       section.hidden = true;
@@ -539,7 +540,7 @@ function updateAdminNavigation() {
     };
 
     if (permissionMap[name]) {
-      tab.hidden = !hasPermission(permissionMap[name]);
+      tab.hidden = name==="members" ? !canAssignRoles() : !hasPermission(permissionMap[name]);
     }
   });
 }
@@ -869,11 +870,11 @@ if ($("admin-event-form")) {
 ===================================================== */
 
 async function loadMembers() {
-  if (!isSuperAdmin()) return;
+  if (!canAssignRoles()) return;
 
   const { data, error } = await supabaseClient
     .from("profiles")
-    .select("id, full_name, role, status, created_at")
+    .select("id, full_name, role, admin_unit, status, created_at")
     .eq("status", "approved")
     .order("created_at", { ascending: false });
 
@@ -882,6 +883,7 @@ async function loadMembers() {
     return;
   }
 
+  if(!canAssignRoles())return;
   window.MOS_STATE.members = data || [];
 
   const select = $("permission-user-select");
@@ -903,7 +905,7 @@ async function loadMembers() {
       option.value = member.id;
       option.textContent =
         (member.full_name || "Без име") +
-        " – активен";
+        " – " + roleNames[roleKey(member)];
       element.append(option);
     });
 
@@ -915,6 +917,7 @@ async function loadMembers() {
   });
 
   updateMembershipControl();
+  await loadMemberPermissions(select?.value);
   const details = $("selected-member-details");
   if (details) {
     details.replaceChildren();
@@ -922,7 +925,7 @@ async function loadMembers() {
     (data || []).forEach(member => {
       const line = document.createElement("p");
       line.textContent =
-        `${member.full_name || "Без име"} – ${member.role}`;
+        `${member.full_name || "Без име"} – ${roleNames[roleKey(member)]}`;
       details.append(line);
     });
   }
@@ -931,33 +934,117 @@ async function loadMembers() {
   if ($("stat-members")) $("stat-members").textContent = data.length;
 }
 
+const roleNames = {super_admin:"Супер администратор",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член – без права"};
+function roleKey(person) {
+  return person.role === "admin" ? person.admin_unit : person.role;
+}
+function canAssignRoles() {
+  const {profile,user} = window.MOS_STATE;
+  return !!user?.id && user.id===profile?.id && profile.status==="approved" &&
+    (isSuperAdmin() || (profile.role==="admin" && ["youth","mos"].includes(profile.admin_unit) && window.MOS_ACCESS.adminPanel));
+}
+function editablePerson(person) {
+  return canAssignRoles() && person?.status==="approved" && person.id!==window.MOS_STATE.user.id &&
+    ["member","admin"].includes(person.role) && ["member","youth","mos"].includes(roleKey(person));
+}
+function permissionBox(key) {
+  if(key==="admin_panel_access") return $("perm-admin-panel");
+  if(key==="staff_mail_access") return $("perm-staff-mail");
+  return document.querySelector('[data-permission="'+key+'"]');
+}
+let permissionRevision=0, baseline={}, readyMember="";
+function renderRights() {
+  const picker=$("member-role");
+  const admin=["mos","youth"].includes(picker.value);
+  const editable=!!readyMember && readyMember===$("permission-user-select").value && canAssignRoles();
+  for(const key of PERMISSION_KEYS){
+    const box=permissionBox(key);
+    if(!box)continue;
+    box.checked=admin && (key==="can_manage_members" || baseline[key]===true);
+    box.disabled=!editable || !admin || key==="can_manage_members";
+  }
+  $("save-member-permissions").disabled=!editable;
+  $("role-help").textContent=!editable ? (picker.value ? "Този профил е защитен." : "Избери одобрен член.") :
+    admin ? "Включи достъпа до панела за управление на роли и настройки. За качване и избор на файлове отметни съответния раздел. Достъпът до поща се задава отделно." :
+    "Членът няма административни права. При запис всички отметки за достъп ще бъдат нулирани.";
+}
 async function loadMemberPermissions(userId) {
-  if (!isSuperAdmin() || !userId) return;
-
-  const { data, error } = await supabaseClient
-    .from("mos_user_permissions")
-    .select(PERMISSION_KEYS.join(","))
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (error) {
-    showMessage($("permissions-status"), error.message);
+  const ticket=++permissionRevision;
+  const person=window.MOS_STATE.members.find(m=>m.id===userId);
+  const picker=$("member-role");
+  if(!picker)return;
+  readyMember="";
+  baseline={};
+  picker.disabled=true;
+  picker.value=person ? roleKey(person) : "";
+  renderRights();
+  if(!editablePerson(person))return;
+  const {data,error}=await supabaseClient.rpc("mos_member_access",{target:userId});
+  if(ticket!==permissionRevision || $("permission-user-select").value!==userId || !canAssignRoles())return;
+  if(error || !data){
+    showMessage($("permissions-status"),"Правата не се заредиха. Обнови списъка.");
     return;
   }
-
-  if ($("permission-user-select")?.value !== userId) return;
-  PERMISSION_KEYS.forEach(key => {
-    const checkbox = document.querySelector(`[data-permission="${key}"]`);
-    if (checkbox) checkbox.checked = data?.[key] === true;
+  baseline=data;
+  readyMember=userId;
+  picker.disabled=false;
+  renderRights();
+}
+function setupRoles(){
+  const select=$("permission-user-select"),save=$("save-member-permissions");
+  if(!select || !save)return;
+  const label=mediaNode("label","Роля");
+  const picker=mediaNode("select");
+  picker.id="member-role";
+  for(const [key,name] of Object.entries({"":"Избери роля",...roleNames})){
+    const opt=mediaNode("option",name);
+    opt.value=key;
+    opt.disabled=key==="super_admin"||key==="";
+    picker.append(opt);
+  }
+  picker.value="";
+  picker.disabled=true;
+  const help=mediaNode("small");
+  help.id="role-help";
+  label.append(picker);
+  select.closest("label").after(label,help);
+  const note=$("permissions-status").nextElementSibling;
+  if(note?.classList.contains("admin-note")) note.textContent="Ролите и правата се управляват от супер администратора и двата вида администратори с достъп до панела. Собственият профил и супер администраторите са защитени.";
+  save.textContent="Запази ролята и правата";
+  picker.addEventListener("change",renderRights);
+  select.addEventListener("change",()=>{
+    $("permissions-status").textContent="";
+    updateMembershipControl();
+    loadMemberPermissions(select.value);
   });
-
-  if ($("perm-admin-panel")) {
-    $("perm-admin-panel").checked = data?.admin_panel_access === true;
-  }
-
-  if ($("perm-staff-mail")) {
-    $("perm-staff-mail").checked = data?.staff_mail_access === true;
-  }
+  save.addEventListener("click", async()=>{
+    const person=window.MOS_STATE.members.find(m=>m.id===select.value);
+    const chosen=picker.value;
+    if(save.disabled || !editablePerson(person) || person.id!==readyMember || !["member","mos","youth"].includes(chosen))return;
+    const rights={};
+    for(const key of PERMISSION_KEYS)rights[key]=chosen!=="member" && permissionBox(key)?.checked===true;
+    const summary=chosen==="member" ? "Всички права за управление, панел и поща ще бъдат изключени." :
+      rights.admin_panel_access ? "С достъп до панела този администратор ще може да променя роли, права и настройки." :
+      "Достъпът до панела остава изключен.";
+    if(!confirm((person.full_name||person.id)+" → "+roleNames[chosen]+". "+summary+" Да запазя ли?"))return;
+    const status=$("permissions-status");
+    save.disabled=select.disabled=picker.disabled=true;
+    const remove=$("end-membership");
+    if(remove)remove.disabled=true;
+    try{
+      const {error,data}=await supabaseClient.rpc("mos_assign_access",{target:person.id,chosen,rights,previous:roleKey(person)});
+      if(error||data!==true)throw error||Error("Записът не е потвърден.");
+      showMessage(status,"Запазени са ролята и правата на "+(person.full_name||"члена")+".",true);
+      await loadMembers();
+    }catch(error){
+      showMessage(status,error.message);
+      await loadMembers();
+    }finally{
+      select.disabled=false;
+      if(remove)remove.disabled=false;
+    }
+  });
+  renderRights();
 }
 
 function updateMembershipControl() {
@@ -966,7 +1053,7 @@ function updateMembershipControl() {
   if (!select || !save) return;
   const selected = window.MOS_STATE.members.find(m => m.id === select.value);
   document.getElementById("end-membership")?.remove();
-  save.disabled = !selected || selected.status !== "approved";
+  save.disabled = !editablePerson(selected) || selected.id!==readyMember;
   if (!selected) {
     document.querySelectorAll("[data-permission],#perm-admin-panel,#perm-staff-mail").forEach(box => box.checked = false);
   }
@@ -997,58 +1084,6 @@ function updateMembershipControl() {
   save.after(button);
 }
 
-if ($("permission-user-select")) {
-  $("permission-user-select").addEventListener("change", event => {
-    updateMembershipControl();
-    loadMemberPermissions(event.target.value);
-  });
-}
-
-if ($("save-member-permissions")) {
-  $("save-member-permissions").addEventListener("click", async () => {
-    if (!isSuperAdmin()) {
-      showMessage($("permissions-status"), "Само главният администратор може да променя права.");
-      return;
-    }
-
-    const userId = $("permission-user-select")?.value;
-    if (!userId) {
-      showMessage($("permissions-status"), "Избери член.");
-      return;
-    }
-
-    if (!window.MOS_STATE.members.some(m => m.id === userId && m.status === "approved")) return;
-    const record = { user_id: userId };
-
-    PERMISSION_KEYS.forEach(key => {
-      const checkbox = document.querySelector(`[data-permission="${key}"]`);
-
-      if (key === "admin_panel_access" && $("perm-admin-panel")) {
-        record[key] = $("perm-admin-panel").checked;
-      } else if (key === "staff_mail_access" && $("perm-staff-mail")) {
-        record[key] = $("perm-staff-mail").checked;
-      } else {
-        record[key] = checkbox?.checked === true;
-      }
-    });
-
-    const { error } = await supabaseClient
-      .from("mos_user_permissions")
-      .upsert(record, { onConflict: "user_id" });
-
-    if (error) {
-      showMessage($("permissions-status"), error.message);
-      return;
-    }
-
-    showMessage($("permissions-status"), "Правата са запазени.", true);
-
-    if (userId === window.MOS_STATE.user.id) {
-      await handleAuthenticatedUser(window.MOS_STATE.user);
-    }
-  });
-}
-
 /* =====================================================
    ОДОБРЯВАНЕ И ОТКАЗ НА ЧЛЕНОВЕ
 ===================================================== */
@@ -1061,7 +1096,7 @@ async function loadMemberApprovalList() {
 
   const { data, error } = await supabaseClient
     .from("profiles")
-    .select("id, full_name, role, status, created_at")
+    .select("id, full_name, role, admin_unit, status, created_at")
     .eq("status", "pending")
     .order("created_at", { ascending: false });
 
@@ -1465,7 +1500,7 @@ async function loadDashboard() {
 
   const tasks = [];
 
-  if (isSuperAdmin() || hasPermission("can_manage_members")) {
+  if (canAssignRoles()) {
     tasks.push(loadMembers());
     tasks.push(loadMemberApprovalList());
   }
@@ -1550,7 +1585,7 @@ function canMedia(folder) {
   if (folder === "branding") return canOpenSettings();
   const p = window.MOS_STATE.profile;
   return !!(window.MOS_ACCESS.adminPanel && p?.status === "approved" &&
-    (isSuperAdmin() || (p.role && p.role !== "member" && folder !== "branding" && hasPermission("can_manage_"+folder))));
+    (isSuperAdmin() || (p.role === "admin" && ["mos","youth"].includes(p.admin_unit) && hasPermission("can_manage_"+folder))));
 }
 function mediaNode(tag, text) {
   const el=document.createElement(tag);
@@ -1589,7 +1624,7 @@ function showArticleFiles(article,item) {
   article.prepend(grid);
 }
 function chooseMedia(folder, imagesOnly, add) {
-  if(!canMedia(folder))return;
+  if(!canMedia(folder)){alert("Нямаш достъп до медия за този раздел.");return;}
   const d=mediaNode("dialog");
   d.style.cssText="margin:auto;width:min(760px,94vw);max-height:85vh;border:0;border-radius:16px;padding:22px;color:#102747";
   const heading=mediaNode("h3","Избор от хранилището");
@@ -1613,14 +1648,16 @@ function chooseMedia(folder, imagesOnly, add) {
       for(const row of data){
         const full=path?path+"/"+row.name:row.name;
         if(!row.id){
-          if(!path && !canMedia(row.name))continue;
+          if(!path && !Object.hasOwn(folders,row.name))continue;
           const name=folders[row.name] || (row.name===window.MOS_STATE.user.id?"Моите файлове":row.name);
           const btn=mediaButton("📁 "+name,()=>list(full));
           btn.style.overflowWrap="anywhere";
           grid.append(btn);
           continue;
         }
-        const type=row.metadata?.mimetype;
+        const ext=row.name.split(".").pop().toLowerCase();
+        const inferred=Object.keys(formats).find(t=>formats[t]===ext || (ext==="jpeg" && t==="image/jpeg"));
+        const type=Object.hasOwn(formats,row.metadata?.mimetype)?row.metadata.mimetype:inferred;
         if(!Object.hasOwn(formats,type)||(imagesOnly&&!type.startsWith("image/"))) continue;
         const file={path:full,name:row.name,type,url:mediaBucket.getPublicUrl(full).data.publicUrl};
         const tile=mediaNode("div");
@@ -1763,6 +1800,7 @@ function setupMedia() {
 syncSettingsAccess();
 setupPortals();
 if (portal === "admin") {
+  setupRoles();
   setupMedia();
   document.querySelector('[data-admin-tab="registrations"]')?.addEventListener("click",loadMemberApprovalList);
   document.querySelector('[data-admin-tab="members"]')?.addEventListener("click",loadMembers);
