@@ -884,6 +884,7 @@ async function loadMembers() {
   }
 
   if(!canAssignRoles())return;
+  data.sort((a,b)=>roleLevel(b)-roleLevel(a) || (a.full_name||"").localeCompare(b.full_name||"","bg"));
   window.MOS_STATE.members = data || [];
 
   const select = $("permission-user-select");
@@ -938,6 +939,14 @@ const roleNames = {super_admin:"Супер администратор",youth:"А
 function roleKey(person) {
   return person.role === "admin" ? person.admin_unit : person.role;
 }
+const levels=Object.freeze({super_admin:4,youth:3,mos:2,member:1});
+function roleLevel(person) {
+  return person ? levels[roleKey(person)] || 0 : 0;
+}
+function allowedRank(key) {
+  return canAssignRoles() && ["youth","mos","member"].includes(key) &&
+    levels[key] <= roleLevel(window.MOS_STATE.profile);
+}
 function canAssignRoles() {
   const {profile,user} = window.MOS_STATE;
   return !!user?.id && user.id===profile?.id && profile.status==="approved" &&
@@ -945,7 +954,7 @@ function canAssignRoles() {
 }
 function editablePerson(person) {
   return canAssignRoles() && person?.status==="approved" && person.id!==window.MOS_STATE.user.id &&
-    ["member","admin"].includes(person.role) && ["member","youth","mos"].includes(roleKey(person));
+    ["member","admin"].includes(person.role) && allowedRank(roleKey(person));
 }
 function permissionBox(key) {
   if(key==="admin_panel_access") return $("perm-admin-panel");
@@ -956,7 +965,7 @@ let permissionRevision=0, baseline={}, readyMember="";
 function renderRights() {
   const picker=$("member-role");
   const admin=["mos","youth"].includes(picker.value);
-  const editable=!!readyMember && readyMember===$("permission-user-select").value && canAssignRoles();
+  const editable=!!readyMember && readyMember===$("permission-user-select").value && allowedRank(picker.value);
   for(const key of PERMISSION_KEYS){
     const box=permissionBox(key);
     if(!box)continue;
@@ -976,6 +985,7 @@ async function loadMemberPermissions(userId) {
   readyMember="";
   baseline={};
   picker.disabled=true;
+  for(const opt of picker.options) opt.disabled=!allowedRank(opt.value);
   picker.value=person ? roleKey(person) : "";
   renderRights();
   if(!editablePerson(person))return;
@@ -1009,7 +1019,7 @@ function setupRoles(){
   label.append(picker);
   select.closest("label").after(label,help);
   const note=$("permissions-status").nextElementSibling;
-  if(note?.classList.contains("admin-note")) note.textContent="Ролите и правата се управляват от супер администратора и двата вида администратори с достъп до панела. Собственият профил и супер администраторите са защитени.";
+  if(note?.classList.contains("admin-note")) note.textContent="Степени от най-висока към най-ниска: Супер администратор → Админ Младежки дом → Админ МОС → Член. Можеш да променяш други профили до своето ниво. Супер администраторът е защитен.";
   save.textContent="Запази ролята и правата";
   picker.addEventListener("change",renderRights);
   select.addEventListener("change",()=>{
@@ -1020,7 +1030,7 @@ function setupRoles(){
   save.addEventListener("click", async()=>{
     const person=window.MOS_STATE.members.find(m=>m.id===select.value);
     const chosen=picker.value;
-    if(save.disabled || !editablePerson(person) || person.id!==readyMember || !["member","mos","youth"].includes(chosen))return;
+    if(save.disabled || !editablePerson(person) || person.id!==readyMember || !allowedRank(chosen))return;
     const rights={};
     for(const key of PERMISSION_KEYS)rights[key]=chosen!=="member" && permissionBox(key)?.checked===true;
     const summary=chosen==="member" ? "Всички права за управление, панел и поща ще бъдат изключени." :
