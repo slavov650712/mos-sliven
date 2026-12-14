@@ -206,6 +206,14 @@ async function refreshCredits() {
   }
 }
 function resetAccess() {
+  ++docsRevision;
+  $("docs-list")?.replaceChildren();
+  $("docs-form")?.reset();
+  $("admin-audit-list")?.replaceChildren();
+  $("admin-notifications-list")?.replaceChildren();
+  document.querySelectorAll("dialog[open]").forEach(d=>d.close());
+  $("admin-initiative-list")?.replaceChildren();
+  $("initiative-form")?.reset();
   clearCredits();
   window.MOS_ACCESS = {
     adminPanel: false,
@@ -634,6 +642,9 @@ async function loadNews() {
     summary.textContent = post.summary || post.content || "";
 
     article.append(title, summary);
+    if(post.content&&post.summary&&post.content!==post.summary){
+      const more=mediaNode("details");more.append(mediaNode("summary","Прочети още"),mediaNode("p",post.content));article.append(more);
+    }
 
     showArticleFiles(article, post);
     creditLine(article, "mos_posts", post.id);
@@ -1397,13 +1408,17 @@ async function loadAuditLog() {
     return;
   }
 
+  const actors=await supabaseClient.rpc("mos_activity_names");
+  if(!hasPermission("can_view_audit_log"))return;
+  const names=new Map((actors.data||[]).map(x=>[x.actor,x.display_name]));
+  container.replaceChildren();
   data.forEach(log => {
     const row = document.createElement("article");
     const title = document.createElement("strong");
     const details = document.createElement("p");
     const date = document.createElement("small");
 
-    title.textContent = log.action || "Действие";
+    title.textContent = (names.get(log.actor_id)||(log.actor_id?"Профил "+log.actor_id.slice(0,8):"Система"))+" · "+({INSERT:"Създаване",UPDATE:"Промяна",DELETE:"Изтриване"}[log.action]||log.action);
     details.textContent = [
       log.target_type || "",
       typeof log.details === "string"
@@ -1578,6 +1593,8 @@ async function loadDashboard() {
 
   const tasks = [];
 
+  if(canDocs())tasks.push(loadDocs());
+  if(canMedia("initiatives"))tasks.push(loadInitiatives(true));
   if (canAssignRoles()) {
     tasks.push(loadMembers());
     tasks.push(loadMemberApprovalList());
@@ -1713,42 +1730,36 @@ function chooseMedia(folder, imagesOnly, add) {
   d.onclose=()=>d.remove();
   d.showModal();
   let current=0;
-  async function list(path="",offset=0) {
+  async function list(path=folder,offset=0){
     const n=++current;
     nav.replaceChildren();
-    if(path)nav.append(mediaButton("← Назад",()=>list(path.split("/").slice(0,-1).join("/"))));
+    for(const [key,label] of Object.entries(folders)){
+      if(!canMedia(key))continue;
+      const btn=mediaButton(label,()=>list(key));
+      btn.disabled=key===path;
+      nav.append(btn);
+    }
     grid.textContent="Зареждане…";
-    try {
-      const {data,error}=await mediaBucket.list(path,{limit:60,offset,sortBy:{column:"name",order:"asc"}});
+    try{
+      const {data,error}=await supabaseClient.rpc("mos_file_index",{area:path,page_start:offset});
       if(error)throw error;
-      if(n!==current || !d.open)return;
+      if(n!==current||!d.open||!canMedia(folder)||!canMedia(path))return;
       grid.replaceChildren();
-      for(const row of data){
-        const full=path?path+"/"+row.name:row.name;
-        if(!row.id){
-          if(!path && !Object.hasOwn(folders,row.name))continue;
-          const name=folders[row.name] || (row.name===window.MOS_STATE.user.id?"Моите файлове":row.name);
-          const btn=mediaButton("📁 "+name,()=>list(full));
-          btn.style.overflowWrap="anywhere";
-          grid.append(btn);
-          continue;
-        }
-        const ext=row.name.split(".").pop().toLowerCase();
-        const inferred=Object.keys(formats).find(t=>formats[t]===ext || (ext==="jpeg" && t==="image/jpeg"));
-        const type=Object.hasOwn(formats,row.metadata?.mimetype)?row.metadata.mimetype:inferred;
-        if(!Object.hasOwn(formats,type)||(imagesOnly&&!type.startsWith("image/"))) continue;
-        const file={path:full,name:row.name,type,url:mediaBucket.getPublicUrl(full).data.publicUrl};
+      for(const row of data.slice(0,60)){
+        const full=row.path,ext=full.split(".").pop().toLowerCase();
+        const type=Object.hasOwn(formats,row.mime)?row.mime:Object.keys(formats).find(t=>formats[t]===ext||(ext==="jpeg"&&t==="image/jpeg"));
+        if(!type||(imagesOnly&&!type.startsWith("image/")))continue;
+        const file={path:full,name:full.split("/").pop(),type,url:mediaBucket.getPublicUrl(full).data.publicUrl};
         const tile=mediaNode("div");
-        tile.style.overflowWrap="anywhere";
-        tile.append(displayFile(file,file.name,true),mediaNode("p",file.name),mediaButton("Избери",()=>{
-          if(canMedia(folder))add(file);
+        tile.append(displayFile(file,file.name,true),mediaNode("p",[row.author,new Date(row.uploaded).toLocaleDateString("bg-BG")].filter(Boolean).join(" · ")),mediaButton("Избери",()=>{
+          if(canMedia(folder)&&canMedia(path))add(file);
           d.close();
         }));
         grid.append(tile);
       }
-      if(!grid.childElementCount)grid.textContent="Няма подходящи файлове тук.";
+      if(!grid.childElementCount)grid.textContent="Няма подходящи файлове в този раздел.";
       if(offset)nav.append(mediaButton("Предишни",()=>list(path,offset-60)));
-      if(data.length===60)nav.append(mediaButton("Следващи",()=>list(path,offset+60)));
+      if(data.length>60)nav.append(mediaButton("Следващи",()=>list(path,offset+60)));
     }catch(e){if(n===current)grid.textContent="Грешка при зареждане. "+e.message;}
   }
   list();
@@ -1875,18 +1886,190 @@ function setupMedia() {
   });
 }
 
+async function loadDirectory(){
+  const target=$("team-list");
+  if(!target)return;
+  const {data,error}=await supabaseClient.rpc("mos_directory");
+  if(error){target.textContent="Екипът не се зареди.";return;}
+  if(!data?.length)return;
+  target.className="mos-directory";target.replaceChildren();
+  for(const person of data){
+    const card=mediaNode("article");
+    if(person.photo)card.append(displayFile({url:person.photo},person.display_name));
+    card.append(mediaNode("h3",person.display_name||"Член на МОС"),mediaNode("strong",person.position_name||""),mediaNode("p",person.biography||""));
+    target.append(card);
+  }
+}
+async function loadInitiatives(admin=false){
+  const target=$(admin?"admin-initiative-list":"initiatives-list");
+  if(!target || (admin&&!canMedia("initiatives")))return;
+  let query=supabaseClient.from("mos_initiatives").select("id,title,description,content,media_urls,image_url,published").order("display_order").order("created_at",{ascending:false});
+  if(!admin)query=query.eq("published",true);
+  const {data,error}=await query;
+  if(admin&&!canMedia("initiatives"))return;
+  target.replaceChildren();
+  if(error||!data?.length){target.textContent=error?"Инициативите не се заредиха.":"Все още няма инициативи.";return;}
+  for(const item of data){
+    const card=mediaNode("article");
+    card.append(mediaNode("h3",item.title),mediaNode("p",item.description||""));
+    if(item.content)card.append(mediaNode("p",item.content));
+    showArticleFiles(card,item);
+    creditLine(card,"mos_initiatives",item.id);
+    if(admin)card.append(mediaNode("small",item.published?"Публикувана":"Чернова"),mediaButton("Редактирай",()=>{
+      const f=$("initiative-form");f.dataset.editId=item.id;
+      for(const field of ["title","description","content"])f.elements.namedItem(field).value=item[field]||"";
+      f.elements.namedItem("published").checked=!!item.published;
+      selections.get("initiative").set(item.media_urls);
+      f.elements.namedItem("title").focus();
+    }));
+    target.append(card);
+  }
+}
+function setupInitiatives(){
+  const pane=document.querySelector('[data-admin-section="initiatives"]');
+  if(!pane)return;
+  pane.innerHTML='<h2>Инициативи и проекти</h2><form class="admin-form" id="initiative-form"><label>Заглавие<input name="title" required maxlength="200"></label><label>Кратко описание<textarea name="description"></textarea></label><label>Съдържание<textarea name="content" rows="5"></textarea></label><label>Снимки и видео<input type="file" id="initiative-media" multiple></label><div id="initiative-media-preview" class="public-media-grid"></div><label><input type="checkbox" name="published"> Публикувана</label><button class="admin-action" type="submit">Запази инициативата</button><button type="reset" class="admin-action">Нова инициатива</button></form><p id="initiative-status" role="status"></p><div id="admin-initiative-list" class="admin-list"></div>';
+  mediaControl("initiative","initiatives");
+  const f=$("initiative-form"),msg=$("initiative-status");
+  f.addEventListener("reset",()=>{delete f.dataset.editId;selections.get("initiative").set([]);msg.textContent=""});
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    if(!canMedia("initiatives"))return;
+    const values=new FormData(f),record={title:values.get("title").trim(),description:values.get("description").trim(),content:values.get("content").trim(),published:values.has("published"),media_urls:selections.get("initiative").get()};
+    if(!record.title){msg.textContent="Въведи заглавие.";return;}
+    const table=supabaseClient.from("mos_initiatives"),id=f.dataset.editId;
+    const save=id?table.update(record).eq("id",id):table.insert({...record,created_by:window.MOS_STATE.user.id});
+    const btn=f.querySelector("[type=submit]");btn.disabled=true;
+    try{
+      const {error}=await save.select("id").single();
+      if(error)throw error;
+      f.reset();msg.textContent=record.published?"Инициативата е публикувана.":"Черновата е запазена.";
+      await refreshCredits();await loadInitiatives(true);
+    }catch(err){msg.textContent="Неуспешен запис. "+err.message}finally{btn.disabled=false}
+  };
+}
+const docStore=supabaseClient.storage.from("mos-documents");
+const canDocs=()=>canMedia("documents");
+let docsRevision=0;
+async function loadDocs(offset=0){
+  const list=$("docs-list"),ticket=++docsRevision;
+  if(!list||!canDocs())return;
+  list.textContent="Зареждане…";
+  const {data,error}=await supabaseClient.rpc("mos_file_index",{area:"documents",page_start:offset});
+  if(ticket!==docsRevision||!canDocs())return;
+  list.replaceChildren();
+  if(error){list.textContent="Списъкът не се зареди. "+error.message;return;}
+  if(!data.length)list.textContent="Няма качени документи.";
+  for(const file of data.slice(0,60)){
+    let name=file.path.split("/").pop().slice(37);
+    try{name=decodeURIComponent(name.replaceAll("_","%"))}catch{}
+    const row=mediaNode("article");
+    row.append(mediaNode("strong",name),mediaNode("p",[file.author,new Date(file.uploaded).toLocaleDateString("bg-BG"),Math.ceil(file.bytes/1024)+" KB"].filter(Boolean).join(" · ")),mediaButton("Изтегли",async()=>{
+      if(!canDocs())return;
+      const {data,error}=await docStore.download(file.path);
+      if(!canDocs()||ticket!==docsRevision)return;
+      if(error){$("docs-msg").textContent="Файлът не се изтегли. "+error.message;return;}
+      const a=mediaNode("a");a.href=URL.createObjectURL(data);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    }));
+    list.append(row);
+  }
+  if(offset)list.append(mediaButton("Предишни",()=>loadDocs(offset-60)));
+  if(data.length>60)list.append(mediaButton("Следващи",()=>loadDocs(offset+60)));
+}
+function setupDocs(){
+  const pane=document.querySelector('[data-admin-section="documents"]');
+  if(!pane)return;
+  pane.innerHTML='<h2>Вътрешни документи</h2><p class="admin-note">Виждат ги само администратори с право за документи. Качвай PDF, DOCX, XLSX, PPTX, TXT, CSV, ODT или ODS до 50 MB.</p><form class="admin-form" id="docs-form"><label>Избери документ<input type="file" required id="docs-input" accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv,.odt,.ods"></label><button class="admin-action">Качи документ</button></form><p id="docs-msg" role="status"></p><div id="docs-list" class="admin-list"></div>';
+  const form=$("docs-form"),msg=$("docs-msg"),btn=form.querySelector("button");
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!canDocs()||btn.disabled)return;
+    const file=$("docs-input").files[0];
+    if(!file?.size||file.size>52428800||!/[.](pdf|docx|xlsx|pptx|txt|csv|odt|ods)$/i.test(file.name)){msg.textContent="Избери поддържан документ до 50 MB.";return;}
+    const owner=window.MOS_STATE.user.id;
+    const safe=encodeURIComponent(file.name.replace(/[.]{2,}/g,".")).replaceAll("_","%5F").replaceAll("%","_");
+    if(safe.length>800){msg.textContent="Съкрати името на документа.";return;}
+    btn.disabled=true;msg.textContent="Качване…";
+    try{
+      const {error}=await docStore.upload(owner+"/"+crypto.randomUUID()+"-"+safe,file,{upsert:false,contentType:"application/octet-stream"});
+      if(error)throw error;
+      if(owner!==window.MOS_STATE.user?.id||!canDocs())return;
+      form.reset();msg.textContent="Документът е качен.";await loadDocs();
+    }catch(err){msg.textContent="Качването не успя. "+err.message}finally{btn.disabled=false}
+  };
+  document.querySelector('[data-admin-tab="documents"]')?.addEventListener("click",()=>loadDocs());
+}
 syncSettingsAccess();
 setupPortals();
 if (portal === "admin") {
   setupRoles();
   syncMemberAccess();
   setupMedia();
+  setupInitiatives();
+  setupDocs();
+  document.querySelector('[data-admin-tab="notifications"]')?.addEventListener("click",loadNotifications);
+  document.querySelector('[data-admin-tab="audit"]')?.addEventListener("click",loadAuditLog);
+  $("team-visible")?.closest("label")?.after(mediaNode("small","На сайта се показват името, позицията, снимката и биографията. Телефонът остава скрит."));
   document.querySelector('[data-admin-tab="registrations"]')?.addEventListener("click",loadMemberApprovalList);
   document.querySelector('[data-admin-tab="members"]')?.addEventListener("click",loadMembers);
+}
+const extraStyles=mediaNode("style");
+extraStyles.textContent=`
+.mos-directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:22px;margin:32px auto;max-width:1080px}
+.mos-directory article,#initiatives-list article{padding:24px;border:1px solid #e6edf3;border-radius:20px;background:white;margin-bottom:16px;overflow-wrap:anywhere}
+.mos-directory img{width:125px;height:125px;border-radius:50%;object-fit:cover!important}
+#initiative-form,#docs-form{display:grid;gap:14px}
+#initiative-form label,#docs-form label{display:grid;gap:6px;min-width:0}
+#initiative-form input:not([type=checkbox]),#docs-input,#initiative-form textarea{padding:12px;width:100%;border:1px solid #cad6e4;border-radius:10px;font:inherit}
+#initiative-form label:has(input[type=checkbox]){display:flex;align-items:center}
+.admin-section,.admin-layout>*,.admin-section form>*{min-width:0;overflow-wrap:anywhere}
+.admin-section article,dialog .admin-action{margin:5px}
+.admin-section input,.admin-section textarea,.admin-section select,.public-media-grid video{max-width:100%}
+#news-list details,#initiatives-list article p{white-space:pre-line}
+#news-list summary{cursor:pointer;font-weight:700;color:#176ba7}
+@media(max-width:760px){
+.header{height:auto;flex-wrap:wrap;gap:9px;padding:12px;position:relative}
+.navigation{display:flex;order:5;flex:1 0 100%;max-width:100%;overflow-x:auto;gap:15px;flex-wrap:nowrap;padding:9px 0}
+.navigation a{white-space:nowrap;flex-shrink:0}
+.admin-layout{display:block!important;max-width:100%}
+.admin-sidebar{position:static!important;display:flex!important;overflow-x:auto;flex-flow:row nowrap!important;gap:8px;margin-bottom:18px;max-width:100%}
+.admin-sidebar button{width:auto;white-space:nowrap;flex-shrink:0}
+.admin-section form,.admin-section .admin-form-grid,.admin-section .form-grid{grid-template-columns:minmax(0,1fr)!important}
+.admin-section input,.admin-section textarea,.admin-section select{font-size:16px}
+.admin-section,.admin-layout>*,.admin-section form{padding:12px}
+.admin-section button,.navigation a{min-height:40px}
+dialog{max-width:95vw}
+}`;
+document.head.append(extraStyles);
+if(portal!=="site"){
+  const robots=document.createElement("meta");robots.name="robots";robots.content="noindex,nofollow";document.head.append(robots);
+}else{
+  const contact=$("public-contact-link");
+  if(contact)contact.hidden=true;
+  supabaseClient.rpc("mos_contact_info").maybeSingle().then(({data})=>{
+    if(!contact)return;
+    const email=data?.email?.trim();
+    if(/^[^\s?&#]+@[^\s?&#]+\.[^\s?&#]+$/.test(email)){
+      contact.href="mailto:"+email;contact.hidden=false;
+    }else contact.after(mediaNode("p","Предстои да добавим адрес за връзка."));
+    if(data?.description)document.querySelector('meta[name="description"]')?.setAttribute("content",data.description);
+    for(const [key,host] of [["facebook","facebook.com"],["instagram","instagram.com"]]){
+      try{
+        const u=new URL(data[key]);
+        if(u.protocol!=="https:"||!(u.hostname===host||u.hostname.endsWith("."+host)))continue;
+        const a=mediaNode("a",key==="facebook"?"Facebook":"Instagram");
+        a.href=u.href;a.target="_blank";a.rel="noopener noreferrer";a.className="button button-outline";contact.after(a);
+      }catch{}
+    }
+  });
+  const title=()=>{const name=[...document.querySelectorAll(".navigation a")].find(a=>a.hash===location.hash)?.textContent;document.title=(name&&name!=="Начало"?name+" | ":"")+"МОС – Сливен | Младежки общински съвет"};
+  window.addEventListener("hashchange",title);title();
 }
 loadPublicSiteSettings();
 checkExistingSession();
 if (portal === 'site') {
+  loadDirectory();
+  loadInitiatives();
   loadNews();
   loadEvents();
   loadGallery();
