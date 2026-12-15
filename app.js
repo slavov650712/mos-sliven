@@ -424,23 +424,86 @@ function renderPortal() {
   }
   switchScreen(admin ? "админ-панел" : "служебна-поща");
 }
-async function renderMail() {
-  const box = $("staff-mailbox-list");
-  const user = window.MOS_STATE.user;
-  box.textContent = "Проверяваме пощенските кутии…";
-  const {data,error} = await supabaseClient.rpc("mos_my_active_mailboxes");
-  if (user !== window.MOS_STATE.user || !window.MOS_ACCESS.staffMail) return;
-  box.replaceChildren();
-  if (error) { box.textContent = "Списъкът с пощенски кутии не се зареди."; return; }
-  if (!data?.length) {
-    box.textContent = "Към профила ти все още няма активна пощенска кутия.";
-    return;
-  }
-  for (const mailbox of data) {
-    const row = mediaNode("p", [mailbox.label, mailbox.address].filter(Boolean).join(" · "));
-    box.append(row);
-  }
-  box.append(mediaNode("small","Изпращането и получаването на писма още не са свързани."));
+async function renderMail(){
+ const container=$("staff-mailbox-list");
+ const active=window.MOS_STATE.user?.id;
+ if(!active)return;
+ container.replaceChildren();container.classList.remove("admin-empty");
+ const root=document.createElement('div');container.append(root);
+const shadow=root.attachShadow({mode:'closed'});
+shadow.innerHTML='<header><b>МОС <span>СЛИВЕН</span></b><small>Служебна поща</small><div id="account"></div></header><main><nav></nav><section><output role="alert"></output><article></article></section></main>';
+const css=document.createElement('style');css.textContent="*{box-sizing:border-box}:host{display:block;margin:0;color:#142d4b;background:#eff5fa;font:16px/1.5 system-ui}header,main,#account,.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}header{background:#102747;color:white;padding:18px 5%}header b{font-size:21px}span{color:#71e4bb;letter-spacing:2px}#account{margin-left:auto;font-size:14px}main{align-items:flex-start;margin:5vh auto;width:92%;max-width:1100px}nav{display:grid;gap:5px;min-width:180px}nav:empty{display:none}nav:empty+section{max-width:470px;margin:6vh auto}section,dialog{flex:1;min-width:0;background:white;box-shadow:0 12px 40px #13365c10;padding:clamp(16px,4vw,36px);border:0;border-radius:20px;overflow-wrap:anywhere}dialog{max-width:min(450px,94vw);color:inherit}dialog::backdrop{background:#10274799}button,input,textarea{font:inherit;border:1px solid #d4dfeb;padding:10px 14px;border-radius:10px;background:white;color:inherit}button{cursor:pointer;font-weight:600;font-size:15px}button:hover,.primary{background:#1465b3;color:white}.primary:hover{background:#114f89}input,textarea,code{display:block;width:100%;margin:5px 0 16px}code{background:#eef6ff;padding:12px;user-select:all}h2{margin:0 0 18px}output{color:#b72c31}output:not(:empty){display:block;margin-bottom:16px}.row{padding:14px 0;border-bottom:1px solid #e6ecf2;gap:8px}.row strong{flex:1;min-width:145px}.letter{width:100%;text-align:left;margin:4px 0}.letter small{display:block;font-weight:400}pre{white-space:pre-wrap;font:inherit}textarea{min-height:210px}button:disabled{opacity:.55} @media(max-width:680px){nav{display:flex;flex-wrap:wrap;width:100%}#account{margin:0}main{margin:16px auto}nav button{padding:8px}}\n";shadow.append(css);
+const findNode=s=>shadow.querySelector(s), box=findNode('article'),nav=findNode('nav'),acct=findNode('#account'),out=findNode('output');
+let user='',epoch=0;
+const names={inbox:'Входящи',sent:'Изпратени',draft:'Чернови',trash:'Кошче'};
+function el(parent,tag,text=''){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+function btn(p,t,fn,cls=''){const b=el(p,'button',t);b.type='button';b.className=cls;b.onclick=async()=>{b.disabled=true;out.textContent='';try{await fn()}catch(err){out.textContent=err.message}finally{b.disabled=false}};return b}
+function field(p,label,value='',type='text'){const l=el(p,'label',label),i=el(l,type==='textarea'?'textarea':'input');if(type!=='textarea')i.type=type;i.value=value;return i}
+function start(t){epoch++;box.replaceChildren();out.textContent='';el(box,'h2',t);return epoch}
+
+ async function request(op,data={}){
+  if(window.MOS_STATE.user?.id!==active||!root.isConnected)throw Error('Отвори пощата отново.');
+  const result=await supabaseClient.rpc('mos_post_api',{op,args:data});
+  if(result.error)throw Error(result.error.message);
+  return result.data;
+ }
+ try{
+  const x=await request('me');
+  if(!x.address)throw Error('Няма активна кутия.');
+  acct.textContent=x.address;
+  btn(nav,'＋ Ново писмо',()=>compose(),'primary');
+  for(const [k,v] of Object.entries(names))btn(nav,v,()=>list(k));
+  if(isSuperAdmin())btn(nav,'＋ Нов адрес',async()=>{
+   let address=prompt('Нов служебен адрес, например ivan@mossliven.com')?.trim().toLowerCase();
+   if(!address)return;
+   if(!address.includes('@'))address+='@mossliven.com';
+   await request('create',{address});
+   alert('Адресът е създаден. Избери го в „Членове и права“.');
+  });
+  await list('inbox');
+ }catch(e){out.textContent=e.message}
+async function list(folder,page=0){
+ const n=start(names[folder]),rows=await request('list',{folder,page});if(n!==epoch)return;
+ if(!rows.length)el(box,'p','Няма писма на тази страница.');
+ for(const m of rows){
+ const b=btn(box,m.title||'(Без тема)',async()=>{const x=await request('read',{id:m.id});if(n===epoch)folder==='draft'?compose(x):show(x)},'letter');
+ el(b,'small',m.peer+' · '+new Date(m.stamp).toLocaleString('bg-BG'));
+ }
+ if(page)btn(box,'Предишни',()=>list(folder,page-1));
+ if(rows.length===25)btn(box,'Следващи',()=>list(folder,page+1));
+ btn(box,'Обнови',()=>list(folder,page));
+}
+function actions(m){
+ const row=el(box,'div');row.className='row';
+ for(const [op,label] of (m.folder==='trash'?[['restore','Върни във Входящи'],['delete','Изтрий завинаги']]:[['trash','В кошчето']]))
+ btn(row,label,async()=>{if(op==='delete'&&!confirm('Окончателно изтриване?'))return;await request(op,{id:m.id});await list(m.folder)});
+}
+function show(m){
+ start(m.title||'(Без тема)');el(box,'strong',(m.folder==='sent'?'До ':'Адрес на подателя • ')+m.peer);
+ el(box,'pre',m.body);
+ for(const f of m.files)btn(box,'Свали '+f.filename,()=>{const a=document.createElement('a');a.download=f.filename;a.href='data:application/octet-stream;base64,'+f.fileblob;a.click()});
+ if(m.folder==='inbox')btn(box,'Отговори',()=>compose({peer:m.peer,title:'Re: '+m.title}));
+ actions(m);
+}
+function compose(m={}){
+ start(m.id?'Редакция на чернова':'Ново писмо');
+ const peer=field(box,'До • адрес на МОС',m.peer||'','email'),title=field(box,'Тема',m.title),body=field(box,'Съобщение',m.body,'textarea'),file=field(box,'Прикачи файлове • до 600 KB общо','','file');file.multiple=true;
+ const files=m.files||[];
+ for(const f of [...files]){const b=btn(box,'Премахни '+f.filename,()=>{files.splice(files.indexOf(f),1);b.remove()})}
+ const row=el(box,'div');row.className='row';
+ let busy=false;
+ for(const [op,label] of [['send','Изпрати'],['draft','Запази чернова']])btn(row,label,async()=>{
+ if(busy)return;busy=true;
+ try{
+ const all=[...files];
+ if([...file.files].reduce((n,f)=>n+f.size,0)+files.reduce((n,f)=>n+f.fileblob.length*.75,0)>600000)throw Error('Файловете надвишават 600 KB.');
+ for(const f of file.files)all.push({filename:f.name,fileblob:await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f)})});
+ await request(op,{id:m.id,peer:peer.value,title:title.value,body:body.value,files:all});await list(op==='send'?'sent':'draft');
+ }finally{busy=false}
+ },op==='send'?'primary':'');
+ if(m.id)actions(m);
+}
+
 }
 function setupPortals() {
   const panel = $("admin-panel-nav-link"), mail = $("staff-mail-nav-link");
@@ -505,6 +568,8 @@ async function handleAuthenticatedUser(user) {
     }
     $("membership-request")?.remove();
     const permissions = await getUserPermissions(profile);
+    const mailAccess=await supabaseClient.rpc("mos_post_api",{op:"me"});
+    permissions.staff_mail_access=!!mailAccess.data?.address;
     if (revision !== authRevision) return;
     showLoggedInMenu(user,profile,permissions,[]);
   } catch (error) {
@@ -1064,7 +1129,7 @@ async function loadMembers() {
   if ($("stat-members")) $("stat-members").textContent = data.length;
 }
 
-const roleNames = {super_admin:"Супер администратор",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член – без права"};
+const roleNames = {super_admin:"Супер администратор",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член – без административни права"};
 function roleKey(person) {
   return person.role === "admin" ? person.admin_unit : person.role;
 }
@@ -1091,6 +1156,45 @@ function permissionBox(key) {
   return document.querySelector('[data-permission="'+key+'"]');
 }
 let permissionRevision=0, baseline={}, readyMember="";
+
+let postRev=0,postReady='',postOptions=[];
+function postChoice(){
+ const flag=$("perm-staff-mail"),wrap=$("post-choice");
+ if(!wrap)return;
+ wrap.hidden=!flag.checked||flag.disabled||!isSuperAdmin();
+}
+function drawPostOptions(prefer){
+ const picker=$("post-address"),assigned=postOptions.find(x=>x.assigned);
+ picker.replaceChildren(new Option("Избери служебен адрес",""));
+ for(const row of postOptions)if(!assigned||row.assigned)picker.add(new Option(row.address,row.address));
+ picker.value=assigned?.address||prefer||"";
+ picker.disabled=!!assigned;
+ $("post-new").disabled=!!assigned;
+ $("post-note").textContent=assigned?"Този адрес е запазен за члена.":"Избери кутия или създай нов адрес.";
+}
+function setupPostChoice(){
+ const flag=$("perm-staff-mail");
+ if(!flag||$("post-choice"))return;
+ const wrap=document.createElement("div");
+ wrap.id="post-choice";wrap.hidden=true;
+ wrap.style.cssText="grid-column:1/-1;background:#edf6ff;color:#102747;padding:14px;border-radius:12px";
+ wrap.innerHTML='<label>Служебен адрес<select id="post-address" style="width:100%;margin:8px 0;padding:10px"></select></label><button class="admin-action" type="button" id="post-new">＋ Нов адрес</button> <small id="post-note" role="status"></small>';
+ (flag.closest("label")||flag).after(wrap);
+ flag.addEventListener("change",postChoice);
+ $("post-new").onclick=async()=>{
+  const target=postReady;
+  if(!isSuperAdmin()||!target||target!==readyMember)return;
+  let address=prompt("Нов служебен адрес, например ivan@mossliven.com")?.trim().toLowerCase();
+  if(!address)return;
+  if(!address.includes("@"))address+="@mossliven.com";
+  $("post-new").disabled=true;
+  const {error}=await supabaseClient.rpc("mos_post_api",{op:"create",args:{address}});
+  if(target!==postReady)return;
+  $("post-new").disabled=false;
+  if(error){$("post-note").textContent=error.message;return}
+  postOptions.push({address});drawPostOptions(address);
+ };
+}
 function renderRights() {
   const picker=$("member-role");
   const admin=["mos","youth"].includes(picker.value);
@@ -1102,13 +1206,20 @@ function renderRights() {
     box.checked=!blocked && admin && (key==="can_manage_members" ? picker.value==="youth" : baseline[key]===true);
     box.disabled=blocked || !editable || !admin || key==="can_manage_members";
   }
+  const mailFlag=$("perm-staff-mail");
+  if(mailFlag){
+    mailFlag.disabled=!editable||!isSuperAdmin()||postReady!==readyMember;
+    mailFlag.checked=!!readyMember&&postReady===readyMember&&postOptions.some(x=>x.assigned&&x.enabled);
+    postChoice();
+  }
   $("save-member-permissions").disabled=!editable;
   $("role-help").textContent=!editable ? (picker.value ? "Този профил е защитен." : "Избери одобрен член.") :
     admin ? "Само Супер администратор и Админ Младежки дом имат достъп до настройките и управлението на роли. Админ МОС няма достъп до регистрации. За качване и избор на файлове отметни съответния раздел. Достъпът до поща се задава отделно." :
-    "Членът няма административни права. При запис всички отметки за достъп ще бъдат нулирани.";
+    "Членът може да има служебна поща без административни права.";
 }
 async function loadMemberPermissions(userId) {
   const ticket=++permissionRevision;
+  postReady='';postOptions=[];
   const person=window.MOS_STATE.members.find(m=>m.id===userId);
   const picker=$("member-role");
   if(!picker)return;
@@ -1125,12 +1236,19 @@ async function loadMemberPermissions(userId) {
     showMessage($("permissions-status"),"Правата не се заредиха. Обнови списъка.");
     return;
   }
+  if(isSuperAdmin()){
+    const boxes=await supabaseClient.rpc('mos_post_api',{op:'options',args:{target:userId}});
+    if(ticket!==permissionRevision||$("permission-user-select").value!==userId)return;
+    if(boxes.error){showMessage($("permissions-status"),boxes.error.message);return}
+    postReady=userId;postOptions=boxes.data;drawPostOptions();
+  }
   baseline=data;
   readyMember=userId;
   picker.disabled=false;
   renderRights();
 }
 function setupRoles(){
+  setupPostChoice();
   const select=$("permission-user-select"),save=$("save-member-permissions");
   if(!select || !save)return;
   const label=mediaNode("label","Роля");
@@ -1163,16 +1281,24 @@ function setupRoles(){
     if(save.disabled || !editablePerson(person) || person.id!==readyMember || !allowedRank(chosen))return;
     const rights={};
     for(const key of PERMISSION_KEYS)rights[key]=chosen!=="member" && permissionBox(key)?.checked===true;
-    const summary=chosen==="member" ? "Всички права за управление, панел и поща ще бъдат изключени." :
+    const mail=$("perm-staff-mail").checked,address=$("post-address")?.value||"";
+    if(isSuperAdmin()&&(postReady!==person.id||(mail&&!address))){
+      showMessage($("permissions-status"),"Избери служебен адрес.");return;
+    }
+    const mailText=isSuperAdmin()?(mail?" Служебна поща: "+address+".":" Без достъп до пощата."):"";
+    const summary=chosen==="member" ? "Административният достъп ще бъде изключен." :
       rights.admin_panel_access ? (chosen==="youth" ? "Ще управлява настройките и правата на Админ МОС и Член." : "Няма да има достъп до „Регистрации“, „Настройки“ и „Членове и права“.") :
       "Достъпът до панела остава изключен.";
-    if(!confirm((person.full_name||person.id)+" → "+roleNames[chosen]+". "+summary+" Да запазя ли?"))return;
+    if(!confirm((person.full_name||person.id)+" → "+roleNames[chosen]+". "+summary+mailText+" Да запазя ли?"))return;
     const status=$("permissions-status");
     save.disabled=select.disabled=picker.disabled=true;
     const remove=$("end-membership");
     if(remove)remove.disabled=true;
     try{
-      const {error,data}=await supabaseClient.rpc("mos_assign_access",{target:person.id,chosen,rights,previous:roleKey(person)});
+      const params={target:person.id,chosen,rights,previous:roleKey(person)};
+      const {error,data}=isSuperAdmin()
+       ?await supabaseClient.rpc('mos_post_api',{op:'bind',args:{...params,mail,address}})
+       :await supabaseClient.rpc("mos_assign_access",params);
       if(error||data!==true)throw error||Error("Записът не е потвърден.");
       showMessage(status,"Запазени са ролята и правата на "+(person.full_name||"члена")+".",true);
       await loadMembers();
@@ -2142,3 +2268,4 @@ if (portal === 'site') {
   loadEvents();
   loadGallery();
 }
+
