@@ -7,9 +7,64 @@
 const MOS_CONFIG = {
   supabaseUrl: "https://yxjacpegrooryrsnbptv.supabase.co",
   supabaseKey: "sb_publishable_SavU3vEukEZYZ4peMZmO0Q_rbQ9NSLZ",
-  siteUrl: "https://mos-sliven.slavov650712.workers.dev",
+  siteUrl: "https://mossliven.com",
   adminEmail: "slavov650712@gmail.com"
 };
+
+const googleCallback = MOS_CONFIG.siteUrl + "/?portal=google";
+const googleAttemptKey = "mos-google-flow-v1";
+const googleReply = (() => {
+  if(location.origin!==MOS_CONFIG.siteUrl || location.pathname!=="/" || location.search!=="?portal=google")return null;
+  const params=new URLSearchParams(location.hash.slice(1));
+  if(!params.has("id_token") && !params.has("error") && !params.has("state"))return null;
+  history.replaceState(null,"","/?portal=google");
+  return params;
+})();
+function randomGoogleValue(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,"0")).join("");
+}
+async function startGoogle() {
+  if(location.origin!==MOS_CONFIG.siteUrl){location.replace(googleCallback);return;}
+  try {
+    showPortalGate("Пренасочваме към Google…");
+    const state=randomGoogleValue(), nonce=randomGoogleValue();
+    const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(nonce));
+    const digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+    sessionStorage.setItem(googleAttemptKey,JSON.stringify({state,nonce,started:Date.now()}));
+    const url=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.search=new URLSearchParams({
+      client_id:"1072812489399-k0mlp3napqb5epmveb37708ujki2okhu.apps.googleusercontent.com",redirect_uri:googleCallback,
+      response_type:"id_token",scope:"openid email profile",prompt:"select_account",
+      nonce:digest,state
+    }).toString();
+    location.replace(url.href);
+  } catch {
+    showPortalGate("Входът не започна. Разреши бисквитките и опитай отново.",true);
+  }
+}
+async function finishGoogle(){
+  showPortalGate("Завършваме входа…");
+  try{
+    const reply=googleReply;
+    const raw=sessionStorage.getItem(googleAttemptKey);
+    sessionStorage.removeItem(googleAttemptKey);
+    const attempt=JSON.parse(raw||"null");
+    const age=Date.now()-attempt?.started;
+    if(!attempt?.nonce || !attempt.state || !Number.isFinite(age) || age<0 || age>900000 ||
+       reply.get("state")!==attempt.state || reply.has("error") || !reply.get("id_token"))throw Error();
+    const token=reply.get("id_token");
+    reply.delete("id_token");
+    const {data,error}=await supabaseClient.auth.signInWithIdToken({provider:"google",token,nonce:attempt.nonce});
+    if(error||!data?.session?.user)throw Error();
+    sessionReady=true;
+    return handleAuthenticatedUser(data.session.user);
+  }catch{
+    googleReply.delete("id_token");
+    sessionReady=true;
+    window.MOS_STATE.loading=false;
+    showPortalGate(googleReply.get("error")==="access_denied"?"Входът е отменен.":"Входът не завърши. Опитай отново от този раздел.",true);
+  }
+}
 
 const supabaseClient = window.supabase.createClient(
   MOS_CONFIG.supabaseUrl,
@@ -320,6 +375,9 @@ async function getUserPermissions(profile) {
 }
 
 // Отделни раздели с обща сесия на един адрес.
+if(location.origin==="https://www.mossliven.com" && !location.hash.includes("=")){
+  location.replace(MOS_CONFIG.siteUrl+"/"+location.search+location.hash);
+}
 const portalParam = new URLSearchParams(location.search).get("portal");
 const portal = ["admin","mail","google"].includes(portalParam) ? portalParam : "site";
 const portalHref = name => name === "site" ? "/" : "/?portal=" + name;
@@ -340,7 +398,7 @@ function destination(access) {
 }
 function separateLink(link, name) {
   link.removeAttribute("data-page");
-  link.href = portalHref(name);
+  link.href = name==="google"?googleCallback:portalHref(name);
   link.target = "_blank";
   link.rel = "noopener";
 }
@@ -396,7 +454,7 @@ function setupPortals() {
       link.click();
       showMessage($("login-message"), "Входът продължава в нов раздел.", true);
     } else {
-      location.assign(portalHref("google"));
+      location.assign(googleCallback);
     }
   });
   if (portal === "site") {
@@ -432,19 +490,6 @@ function setupPortals() {
   window.addEventListener("hashchange",restore);
   window.addEventListener("popstate",restore);
 }
-async function startGoogle() {
-  try {
-    sessionStorage.setItem(returnKey,String(Date.now()));
-    showPortalGate("Пренасочваме към Google…");
-    const { error } = await supabaseClient.auth.signInWithOAuth({
-      provider:"google", options:{redirectTo: MOS_CONFIG.siteUrl}
-    });
-    if (error) throw error;
-  } catch {
-    showPortalGate("Входът не започна. Разреши бисквитките и опитай отново.",true);
-  }
-}
-
 let authRevision = 0;
 async function handleAuthenticatedUser(user) {
   const revision = ++authRevision;
@@ -1668,6 +1713,7 @@ async function loadDashboard() {
 async function checkExistingSession() {
   showLoggedOutMenu();
   if (portal !== "site") $("login-nav-link").hidden = true;
+  if(googleReply)return finishGoogle();
   const {data,error} = await supabaseClient.auth.getSession();
   sessionReady = true;
   if (!error && data.session) {
