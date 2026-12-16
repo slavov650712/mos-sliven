@@ -487,7 +487,7 @@ function show(m){
 }
 function compose(m={}){
  start(m.id?'Редакция на чернова':'Ново писмо');
- const peer=field(box,'До • адрес на МОС',m.peer||'','email'),title=field(box,'Тема',m.title),body=field(box,'Съобщение',m.body,'textarea'),file=field(box,'Прикачи файлове • до 600 KB общо','','file');file.multiple=true;
+ const peer=field(box,'До • имейл адрес',m.peer||'','email'),title=field(box,'Тема',m.title),body=field(box,'Съобщение',m.body,'textarea'),file=field(box,'Прикачи файлове • до 600 KB общо','','file');file.multiple=true;
  const files=m.files||[];
  for(const f of [...files]){const b=btn(box,'Премахни '+f.filename,()=>{files.splice(files.indexOf(f),1);b.remove()})}
  const row=el(box,'div');row.className='row';
@@ -498,7 +498,26 @@ function compose(m={}){
  const all=[...files];
  if([...file.files].reduce((n,f)=>n+f.size,0)+files.reduce((n,f)=>n+f.fileblob.length*.75,0)>600000)throw Error('Файловете надвишават 600 KB.');
  for(const f of file.files)all.push({filename:f.name,fileblob:await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f)})});
- await request(op,{id:m.id,peer:peer.value,title:title.value,body:body.value,files:all});await list(op==='send'?'sent':'draft');
+ if(op==='draft'){
+          await request('draft',{id:m.id,peer:peer.value,title:title.value,body:body.value,files:all});
+          await list('draft');
+        }else{
+          const address=acct.textContent.trim();
+          const mailboxResult=await supabaseClient.from('mos_mailboxes').select('id').eq('email_address',address).eq('is_active',true).single();
+          if(mailboxResult.error||!mailboxResult.data)throw Error('Няма разрешена служебна кутия за изпращане.');
+          const result=await supabaseClient.functions.invoke('mos-mail-send',{body:{mailbox_id:mailboxResult.data.id,to:peer.value,subject:title.value,text:body.value,files:all}});
+          let data=result.data;
+          if(result.error?.context?.json)try{data=await result.error.context.json()}catch{}
+          if(data?.accepted_by_provider&&!data.ok)throw Error('Писмото е прието от доставчика, но записът в Изпратени не е потвърден. Не го изпращай повторно.');
+          if(result.error||!data?.ok){
+            const errors={MAIL_LIMIT_REACHED:'Общият безплатен лимит за изпращане е достигнат.',MAIL_FORBIDDEN:'Нямаш право да изпращаш от тази кутия.',INVALID_MESSAGE:'Провери получателя, темата и текста на писмото.',INVALID_ATTACHMENTS:'Провери прикачените файлове (до 600 KB общо).',PROVIDER_REJECTED:'Доставчикът отказа писмото. То не е изпратено.',PROVIDER_RESULT_UNKNOWN:'Резултатът от доставчика не е потвърден. Не изпращай повторно, преди да провериш.',SIGN_IN_REQUIRED:'Влез отново в сайта.'};
+            throw Error(errors[data?.error]||'Изпращането не е потвърдено. Провери папката Изпратени, преди да опиташ пак.');
+          }
+          let note='Писмото е прието за изпращане от доставчика.';
+          if(m.id)try{await request('trash',{id:m.id})}catch{note+=' Черновата не беше преместена в кошчето.'}
+          try{await list('sent')}catch{note+=' Не успяхме да обновим папката Изпратени.'}
+          out.textContent=note;
+        }
  }finally{busy=false}
  },op==='send'?'primary':'');
  if(m.id)actions(m);
