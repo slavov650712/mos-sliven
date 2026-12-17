@@ -466,10 +466,13 @@ function start(t){epoch++;box.replaceChildren();out.textContent='';el(box,'h2',t
 function personInfo(m){
  const raw=String(m.peer||'').trim(), match=raw.match(/^(.*?)\s*<([^<>]+)>\s*$/);
  const address=match?match[2].trim():raw;
- const name=contacts[m.id]||(match?match[1].trim().replace(/^"|"$/g,''):'');
- return {address,name:name||'Непосочено име'};
+ const name=(match?match[1].trim().replace(/^"|"$/g,''):'')||contacts[m.id]||'';
+ const domain=address.includes('@')?address.split('@').pop():'';
+ const local=address.split('@')[0]||'';
+ const technical=!name&&(/^(sesmail|bounce|bounces|mail-bounce|return|em|email)\./i.test(domain)&&local.length>30 || /^[\da-f-]{35,}/i.test(local));
+ return {address,name:name||(technical?domain:address)||'—',secondary:name?address:technical?'Технически адрес (старо писмо)':'',technical};
 }
-function avatar(p,info){const a=el(p,'span',(info.name==='Непосочено име'?info.address:info.name).split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase()||'@');a.className='avatar'}
+function avatar(p,info){const a=el(p,'span',info.name.split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase()||'@');a.className='avatar'}
 function renderUsage(s){
  if(!usageBox)return;
  usageBox.replaceChildren();
@@ -502,7 +505,7 @@ async function list(folder,page=0){
  for(const m of rows){const info=personInfo(m);if(term&&!(info.name+' '+info.address+' '+(m.title||'')).toLocaleLowerCase('bg-BG').includes(term))continue;count++;
  const b=btn(area,'',async()=>{const x=await request('read',{id:m.id});if(n===epoch)folder==='draft'?compose(x):show(x)},'letter');
  avatar(b,info);
- const who=el(b,'div');who.className='person';el(who,'strong',info.name);el(who,'small',info.address);
+ const who=el(b,'div');who.className='person';el(who,'strong',info.name);if(info.secondary)el(who,'small',info.secondary);
  const subject=el(b,'span',m.title||'(Без тема)');subject.className='subject';
  const date=el(b,'span',new Date(m.stamp).toLocaleDateString('bg-BG',{day:'numeric',month:'short'})+' '+new Date(m.stamp).toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'}));date.className='date';
  }
@@ -519,10 +522,10 @@ function actions(m){
  btn(row,label,async()=>{if(op==='delete'&&!confirm('Окончателно изтриване?'))return;await request(op,{id:m.id});await list(m.folder)});
 }
 function show(m){
- start(m.title||'(Без тема)');const info=personInfo(m),sender=el(box,'div');sender.className='sender';avatar(sender,info);const who=el(sender,'div');who.className='person';el(who,'strong',info.name);el(who,'small',(m.folder==='sent'?'До: ':'От: ')+info.address);
+ start(m.title||'(Без тема)');const info=personInfo(m),sender=el(box,'div');sender.className='sender';avatar(sender,info);const who=el(sender,'div');who.className='person';el(who,'strong',info.name);el(who,'small',(info.technical?'Запазен технически адрес: ':m.folder==='sent'?'До: ':'От: ')+info.address);if(info.technical)el(box,'p','Оригиналният адрес на подателя не е бил запазен при получаване на това писмо.');
  el(box,'pre',m.body);
  for(const f of m.files)btn(box,'Свали '+f.filename,()=>{const a=document.createElement('a');a.download=f.filename;a.href='data:application/octet-stream;base64,'+f.fileblob;a.click()});
- if(m.folder==='inbox')btn(box,'Отговори',()=>compose({peer:personInfo(m).address,title:'Re: '+m.title}));
+ if(m.folder==='inbox'&&!info.technical)btn(box,'Отговори',()=>compose({peer:personInfo(m).address,title:'Re: '+m.title}));
  actions(m);
 }
 function compose(m={}){
