@@ -1,0 +1,11 @@
+{
+  "name": "МОС – Сливен | Служебна поща",
+  "short_name": "МОС Поща",
+  "id": "/?portal=mail",
+  "start_url": "/?portal=mail",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eff5fa",
+  "theme_color": "#102747",
+  "lang": "bg"
+}
