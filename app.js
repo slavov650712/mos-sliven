@@ -432,7 +432,7 @@ async function renderMail(){
  const root=document.createElement('div');container.append(root);
 const shadow=root.attachShadow({mode:'closed'});
 shadow.innerHTML='<header><b>МОС <span>СЛИВЕН</span></b><small>Служебна поща</small><div id="identity"><strong id="account-name"></strong><div id="account"></div></div></header><main><nav></nav><section><output role="alert"></output><article></article></section></main>';
-const css=document.createElement('style');css.textContent="*{box-sizing:border-box}:host{display:block;color:#182c45;background:#edf2f6;font:15px/1.5 system-ui,-apple-system,sans-serif;border:1px solid #dfe7ed;border-radius:20px;overflow:hidden}header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#15324c;color:white;padding:18px 24px}header b{font-size:21px;letter-spacing:-.4px}header b span{color:#91dec2}header>small{color:#b4cadb;border-left:1px solid #617588;padding-left:14px}#identity{margin-left:auto;text-align:right;line-height:1.35}#account{font-size:12px;color:#c2d5e0;overflow-wrap:anywhere}main{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:start;gap:16px;padding:18px;min-height:60vh}nav{display:flex;flex-direction:column;gap:6px;min-width:0}nav:empty{display:none}nav:empty+section{grid-column:1/-1}section{min-width:0;background:#fff;border:1px solid #dce5eb;border-radius:14px;overflow:hidden;padding:24px;min-height:480px}button,input,textarea{font:inherit;border:1px solid #d8e2eb;padding:10px 12px;border-radius:9px;background:white;color:inherit}button{cursor:pointer;font-weight:600}button:hover{background:#e8f2f0;border-color:#a6c9bf}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #00876c;outline-offset:2px}.primary{background:#08775f;color:white;border-color:#08775f}.primary:hover{background:#06644e;color:white}nav>button{text-align:left;background:transparent;border-color:transparent;padding:12px 14px;min-height:44px}nav>button.primary{background:#08775f;color:white;margin-bottom:12px}nav>button.current{background:#d7eee6;color:#075b49;border-color:#c3dfd7}nav>button:hover{background:#e1e9ed}nav>button.primary:hover{background:#06644e}input,textarea{display:block;width:100%;margin:5px 0 16px}h2{font-size:23px;margin:0 0 18px;font-weight:700;letter-spacing:-.5px}output{color:#ad2935}output:not(:empty){display:block;margin-bottom:16px}.row{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}.letterlist{border-top:1px solid #e0e7eb;margin:12px -24px 18px}.letter{display:grid;grid-template-columns:38px minmax(130px,1.1fr) minmax(100px,1.8fr) auto;align-items:center;gap:12px;width:100%;text-align:left;margin:0;padding:14px 24px;border:0;border-bottom:1px solid #e3eaee;border-radius:0;background:#fff;min-height:68px}.letter:hover{background:#edf6f2;color:#182c45}.avatar{display:grid;place-items:center;background:#e1eee9;color:#176b57;border-radius:50%;width:36px;height:36px;font-weight:700;font-size:13px}.person{min-width:0}.person strong,.person small,.subject{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.person strong{font-size:14px}.person small,.date{font-size:12px;color:#607489;font-weight:400}.subject{font-size:14px;font-weight:600}.date{white-space:nowrap}.sender{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e1e8ed}.sender .person small{white-space:normal;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:24px 0;min-height:80px}textarea{min-height:210px}button:disabled{opacity:.55}.usage{margin-top:16px;border:1px solid #dbe5e8;border-radius:12px;background:#fff;padding:14px;font-size:12px;color:#52687a}.usage strong{display:block;color:#15324c;font-size:14px;margin-bottom:6px}.usage p{margin:8px 0}.usage progress{display:block;width:100%;height:7px;accent-color:#08775f;margin:6px 0 8px}.usage small{display:block;color:#52687a;line-height:1.45;margin-top:8px}.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.toolbar input{flex:1;min-width:160px;margin:0;background:#f3f6f8}.pagers{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}label{font-weight:600} @media(max-width:850px){main{grid-template-columns:200px minmax(0,1fr);padding:12px;gap:12px}section{padding:16px}.letterlist{margin-left:-16px;margin-right:-16px}.letter{padding:12px 16px;grid-template-columns:34px minmax(0,1fr) auto;gap:8px}.letter .subject{grid-column:2/4;grid-row:2}.date{grid-column:3;grid-row:1}} @media(max-width:650px){header{padding:14px 16px}header>small{display:none}#identity{max-width:60%;font-size:13px}main{display:flex;flex-direction:column;padding:10px;min-height:0}section{width:100%;min-height:420px;order:1}nav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));order:0}nav>button.primary{grid-column:1/-1;margin:0}nav>button{padding:8px;font-size:13px}.usage{grid-column:1/-1;margin-top:4px} .usage progress{height:6px}.letter{grid-template-columns:34px minmax(0,1fr) auto}.date{font-size:10px}.subject{white-space:normal}.toolbar input{min-width:0;width:100%}}";shadow.append(css);
+const css=document.createElement('style');css.textContent="*{box-sizing:border-box}:host{display:block;color:#182c45;background:#edf2f6;font:15px/1.5 system-ui,-apple-system,sans-serif;border:1px solid #dfe7ed;border-radius:20px;overflow:hidden}header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#15324c;color:white;padding:18px 24px}header b{font-size:21px;letter-spacing:-.4px}header b span{color:#91dec2}header>small{color:#b4cadb;border-left:1px solid #617588;padding-left:14px}#identity{margin-left:auto;text-align:right;line-height:1.35}#account{font-size:12px;color:#c2d5e0;overflow-wrap:anywhere}main{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:start;gap:16px;padding:18px;min-height:60vh}nav{display:flex;flex-direction:column;gap:6px;min-width:0}nav:empty{display:none}nav:empty+section{grid-column:1/-1}section{min-width:0;background:#fff;border:1px solid #dce5eb;border-radius:14px;overflow:hidden;padding:24px;min-height:480px}button,input,textarea{font:inherit;border:1px solid #d8e2eb;padding:10px 12px;border-radius:9px;background:white;color:inherit}button{cursor:pointer;font-weight:600}button:hover{background:#e8f2f0;border-color:#a6c9bf}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #00876c;outline-offset:2px}.primary{background:#08775f;color:white;border-color:#08775f}.primary:hover{background:#06644e;color:white}nav>button{text-align:left;background:transparent;border-color:transparent;padding:12px 14px;min-height:44px}nav>button.primary{background:#08775f;color:white;margin-bottom:12px}nav>button.current{background:#d7eee6;color:#075b49;border-color:#c3dfd7}nav>button:hover{background:#e1e9ed}nav>button.primary:hover{background:#06644e}input,textarea{display:block;width:100%;margin:5px 0 16px}h2{font-size:23px;margin:0 0 18px;font-weight:700;letter-spacing:-.5px}output{color:#ad2935}output:not(:empty){display:block;margin-bottom:16px}.row{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}.letterlist{border-top:1px solid #e0e7eb;margin:12px -24px 18px}.letter{display:grid;grid-template-columns:38px minmax(130px,1.1fr) minmax(100px,1.8fr) auto;align-items:center;gap:12px;width:100%;text-align:left;margin:0;padding:14px 24px;border:0;border-bottom:1px solid #e3eaee;border-radius:0;background:#fff;min-height:68px}.letter:hover{background:#edf6f2;color:#182c45}.avatar{display:grid;place-items:center;background:#e1eee9;color:#176b57;border-radius:50%;width:36px;height:36px;font-weight:700;font-size:13px}.person{min-width:0}.person strong,.person small,.subject{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.person strong{font-size:14px}.person small,.date{font-size:12px;color:#607489;font-weight:400}.subject{font-size:14px;font-weight:600}.date{white-space:nowrap}.sender{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e1e8ed}.sender .person small{white-space:normal;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:24px 0;min-height:80px}textarea{min-height:210px}.mail-body{overflow-wrap:anywhere;line-height:1.6;margin:24px 0;min-height:80px}.mail-body a{color:#145ba3;text-decoration:underline}.mail-body table{max-width:100%;border-collapse:collapse}.mail-body td,.mail-body th{padding:5px;border:1px solid #dce5eb}button:disabled{opacity:.55}.usage{margin-top:16px;border:1px solid #dbe5e8;border-radius:12px;background:#fff;padding:14px;font-size:12px;color:#52687a}.usage strong{display:block;color:#15324c;font-size:14px;margin-bottom:6px}.usage p{margin:8px 0}.usage progress{display:block;width:100%;height:7px;accent-color:#08775f;margin:6px 0 8px}.usage small{display:block;color:#52687a;line-height:1.45;margin-top:8px}.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.toolbar input{flex:1;min-width:160px;margin:0;background:#f3f6f8}.pagers{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}label{font-weight:600} @media(max-width:850px){main{grid-template-columns:200px minmax(0,1fr);padding:12px;gap:12px}section{padding:16px}.letterlist{margin-left:-16px;margin-right:-16px}.letter{padding:12px 16px;grid-template-columns:34px minmax(0,1fr) auto;gap:8px}.letter .subject{grid-column:2/4;grid-row:2}.date{grid-column:3;grid-row:1}} @media(max-width:650px){header{padding:14px 16px}header>small{display:none}#identity{max-width:60%;font-size:13px}main{display:flex;flex-direction:column;padding:10px;min-height:0}section{width:100%;min-height:420px;order:1}nav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));order:0}nav>button.primary{grid-column:1/-1;margin:0}nav>button{padding:8px;font-size:13px}.usage{grid-column:1/-1;margin-top:4px} .usage progress{height:6px}.letter{grid-template-columns:34px minmax(0,1fr) auto}.date{font-size:10px}.subject{white-space:normal}.toolbar input{min-width:0;width:100%}}";shadow.append(css);
 const findNode=s=>shadow.querySelector(s), box=findNode('article'),nav=findNode('nav'),acct=findNode('#account'),out=findNode('output');
 let user='',epoch=0, contacts={}, usageBox=null; const folderButtons={};
 const names={inbox:'Входящи',sent:'Изпратени',draft:'Чернови',trash:'Кошче'};
@@ -521,9 +521,77 @@ function actions(m){
  for(const [op,label] of (m.folder==='trash'?[['restore','Върни във Входящи'],['delete','Изтрий завинаги']]:[['trash','В кошчето']]))
  btn(row,label,async()=>{if(op==='delete'&&!confirm('Окончателно изтриване?'))return;await request(op,{id:m.id});await list(m.folder)});
 }
+function mailSafeHref(value){
+ try{const u=new URL(String(value));return ['https:','http:','mailto:'].includes(u.protocol)?u.href:null}catch{return null}
+}
+function mailLinkText(parent,value){
+ const str=String(value??''); const re=/(?:https?:\/\/|www\.)[^\s<>"']+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+ let pos=0; for(const match of str.matchAll(re)){
+  parent.append(document.createTextNode(str.slice(pos,match.index)));
+  const label=match[0].replace(/[.,;:!?)}\]]+$/,''); const suffix=match[0].slice(label.length);
+  const href=mailSafeHref(/^www\./i.test(label)?'https://'+label:label.includes('@')&&!/^https?:/i.test(label)?'mailto:'+label:label);
+  if(href){const a=el(parent,'a',label);a.href=href;a.target='_blank';a.rel='noopener noreferrer'}else parent.append(document.createTextNode(label));
+  parent.append(document.createTextNode(suffix));pos=match.index+match[0].length;
+ }parent.append(document.createTextNode(str.slice(pos)));
+}
+function renderMailBody(m){
+ const p=el(box,'div');p.className='mail-body';
+ const raw=String(m.html||m.body_html||m.body||'');
+ if(!/<(?:html|body|div|p|a|br|table|span|strong|b|em|ul|ol|h[1-6])(?:\s|>)/i.test(raw)){p.style.whiteSpace='pre-wrap';mailLinkText(p,raw);return}
+ const t=document.createElement('template');t.innerHTML=raw;
+ const allowed=new Set('A P DIV SPAN BR STRONG B EM I U S BLOCKQUOTE UL OL LI H1 H2 H3 H4 H5 H6 TABLE TBODY THEAD TR TD TH PRE CODE HR'.split(' '));
+ const drop=new Set('SCRIPT STYLE IFRAME OBJECT EMBED SVG MATH FORM INPUT BUTTON LINK META IMG VIDEO AUDIO NOSCRIPT'.split(' '));
+ function visit(node,parent){
+  if(node.nodeType===3){if(parent.tagName==='A')parent.append(document.createTextNode(node.textContent));else mailLinkText(parent,node.textContent);return}
+  if(node.nodeType!==1||drop.has(node.tagName))return;
+  let next=parent;
+  if(allowed.has(node.tagName)){
+   if(node.tagName==='A'){const href=mailSafeHref(node.getAttribute('href'));if(href){next=el(parent,'a');next.href=href;next.target='_blank';next.rel='noopener noreferrer'}}
+   else next=el(parent,node.tagName.toLowerCase());
+  }
+  for(const child of node.childNodes)visit(child,next);
+ }
+ for(const child of t.content.childNodes)visit(child,p);
+}
+function insertMailText(body,value){
+ const start=body.selectionStart??body.value.length,end=body.selectionEnd??start;
+ body.setRangeText(value,start,end,'end');body.focus();
+}
+let pickerLoad;
+function prepareMailPicker(){
+ if(pickerLoad)return pickerLoad;
+ const load=(src,ready)=>new Promise((resolve,reject)=>{
+  if(ready()){resolve();return}
+  const script=document.createElement('script');script.src=src;script.async=true;script.onload=resolve;script.onerror=()=>{script.remove();reject(Error('Google Drive не може да се зареди.'))};document.head.append(script);
+ });
+ pickerLoad=Promise.all([load('https://accounts.google.com/gsi/client',()=>!!window.google?.accounts?.oauth2),load('https://apis.google.com/js/api.js',()=>!!window.gapi)]).then(()=>new Promise((resolve,reject)=>gapi.load('picker',{callback:resolve,onerror:reject,timeout:15000,ontimeout:reject}))).catch(e=>{pickerLoad=null;throw e});
+ return pickerLoad;
+}
+function chooseMailDrive(body){
+ if(!body.isConnected||window.MOS_STATE.user?.id!==active)return;
+ if(!window.google?.picker||!window.google?.accounts?.oauth2){out.textContent='Google Drive още се зарежда. Опитай отново след малко.';prepareMailPicker().catch(()=>{out.textContent='Google Drive не може да се зареди.'});return}
+ const scope='https://www.googleapis.com/auth/drive.file';
+ let client=google.accounts.oauth2.initTokenClient({
+  client_id:'1072812489399-k0mlp3napqb5epmveb37708ujki2okhu.apps.googleusercontent.com',scope,include_granted_scopes:false,login_hint:window.MOS_STATE.user?.email||'',
+  error_callback:()=>{out.textContent='Изборът от Google Drive бе прекъснат.'},
+  callback:response=>{
+   if(response.error||!response.access_token){out.textContent='Няма разрешение за избраните файлове.';return}
+   if(!body.isConnected||window.MOS_STATE.user?.id!==active)return;
+   try{
+    new google.picker.PickerBuilder().addView(new google.picker.DocsView(google.picker.ViewId.DOCS)).enableFeature(google.picker.Feature.MULTISELECT_ENABLED).setOAuthToken(response.access_token).setDeveloperKey('AIzaSyD0aWtots5Y3-yMviBU3lzhevSuxyKCu0g').setAppId('1072812489399').setOrigin(location.origin).setLocale('bg').setCallback(data=>{
+     if(data.action!==google.picker.Action.PICKED||!body.isConnected||window.MOS_STATE.user?.id!==active)return;
+     const links=(data.docs||[]).map(d=>{const url=d.url||('https://drive.google.com/open?id='+encodeURIComponent(d.id||''));try{const u=new URL(url);if(u.protocol!=='https:'||!['drive.google.com','docs.google.com','forms.gle'].includes(u.hostname))return '';return String(d.name||'Документ').replace(/[\r\n]/g,' ')+'\n'+u.href}catch{return ''}}).filter(Boolean);
+     if(links.length){insertMailText(body,'\n'+links.join('\n\n')+'\n');out.textContent='Добавени са линкове към избраните файлове. Провери достъпа на получателите.'}
+    }).build().setVisible(true);
+   }catch{out.textContent='Google Picker не може да се отвори. Опитай отново.'}
+  }
+ });
+ client.requestAccessToken({prompt:'consent'});
+}
+
 function show(m){
  start(m.title||'(Без тема)');const info=personInfo(m),sender=el(box,'div');sender.className='sender';avatar(sender,info);const who=el(sender,'div');who.className='person';el(who,'strong',info.name);el(who,'small',(info.technical?'Запазен технически адрес: ':m.folder==='sent'?'До: ':'От: ')+info.address);if(info.technical)el(box,'p','Оригиналният адрес на подателя не е бил запазен при получаване на това писмо.');
- el(box,'pre',m.body);
+ renderMailBody(m);
  for(const f of m.files)btn(box,'Свали '+f.filename,()=>{const a=document.createElement('a');a.download=f.filename;a.href='data:application/octet-stream;base64,'+f.fileblob;a.click()});
  if(m.folder==='inbox'&&!info.technical)btn(box,'Отговори',()=>compose({peer:personInfo(m).address,title:'Re: '+m.title}));
  actions(m);
@@ -531,6 +599,12 @@ function show(m){
 function compose(m={}){
  start(m.id?'Редакция на чернова':'Ново писмо');
  const peer=field(box,'До • имейл адрес',m.peer||'','email'),title=field(box,'Тема',m.title),body=field(box,'Съобщение',m.body,'textarea'),file=field(box,'Прикачи файлове • до 600 KB общо','','file');file.multiple=true;
+ const cloud=el(box,'div');cloud.className='row';
+ btn(cloud,'Добави линк',()=>{const v=prompt('Постави линк (https://...)');if(!v)return;const u=mailSafeHref(v.trim());if(!u||!/^https?:/.test(u))throw Error('Въведи валиден адрес.');insertMailText(body,'\n'+u+'\n')});
+ const pick=btn(cloud,'Избери от Google Drive',()=>chooseMailDrive(body));
+ pick.disabled=true;prepareMailPicker().then(()=>{pick.disabled=false}).catch(()=>{pick.disabled=false;pick.title='Опитай отново за зареждане'});
+ const hint=el(box,'small','Файловете от Google Drive се добавят като линкове. Споделянето им не се променя.');
+ hint.style.cssText='display:block;color:#52687a;margin-bottom:12px';
  const files=m.files||[];
  for(const f of [...files]){const b=btn(box,'Премахни '+f.filename,()=>{files.splice(files.indexOf(f),1);b.remove()})}
  const row=el(box,'div');row.className='row';
