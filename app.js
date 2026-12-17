@@ -2288,3 +2288,82 @@ if (portal === 'site') {
   loadGallery();
 }
 
+
+
+// MOS service-mail notifications: opt in separately on each device.
+(() => {
+ if(location.origin !== MOS_CONFIG.siteUrl) return;
+ const manifest = document.createElement("link");
+ manifest.rel="manifest"; manifest.href="/mail.webmanifest"; document.head.append(manifest);
+ const mobileMeta=document.createElement("meta");
+ mobileMeta.name="apple-mobile-web-app-capable";mobileMeta.content="yes";document.head.append(mobileMeta);
+ const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+ const db=window.MOS_DB;
+ const getSub=async()=>{const r=await navigator.serviceWorker.getRegistration("/");return r?.pushManager.getSubscription();};
+ async function device(op,args={}){const {data,error}=await db.rpc("mos_push_device",{op,args});if(error)throw error;return data;}
+ async function disable(){
+  if(!supported)return;
+  const sub=await getSub();
+  if(sub){try{await device("remove",{endpoint:sub.endpoint});}finally{await sub.unsubscribe();}}
+ }
+ if(supported){
+  db.auth.onAuthStateChange(event=>{
+   if(event==="SIGNED_OUT")setTimeout(()=>{getSub().then(s=>s?.unsubscribe()).catch(()=>{});},0);
+  });
+  let releasing=false;
+  document.addEventListener("click",async e=>{
+   if(releasing||!e.target.closest?.("#logout-button"))return;
+   e.preventDefault();e.stopImmediatePropagation();
+   const button=e.target.closest("#logout-button");
+   try{await disable();}catch{}finally{releasing=true;button.click();releasing=false;}
+  },true);
+ }
+ if(new URLSearchParams(location.search).get("portal")!=="mail")return;
+ const container=document.getElementById("staff-mailbox-list");
+ if(!container)return;
+ let generation=0;
+ function sync(){
+  if(!window.MOS_ACCESS?.staffMail||!window.MOS_STATE?.user){container.querySelector("#mos-push-panel")?.remove();return;}
+  if(container.querySelector("#mos-push-panel"))return;
+  const gen=++generation;
+  const panel=document.createElement("div");panel.id="mos-push-panel";
+  panel.style.cssText="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 5%;background:#e8f3ff;border-radius:12px;margin:12px 0;color:#102747";
+  const label=document.createElement("span");label.textContent="Известия за нови писма";
+  const btn=document.createElement("button");btn.type="button";btn.textContent="Включи известия";btn.style.cssText="background:#145ba3;color:white;border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer";
+  const note=document.createElement("small");note.setAttribute("role","status");note.style.flexBasis="100%";panel.append(label,btn,note);container.prepend(panel);
+  if(!supported){btn.disabled=true;note.textContent="На iPhone отвори пощата в Safari, добави я на началния екран и я отвори от иконата. Други неподдържани браузъри: използвай Chrome или Firefox.";return;}
+  let active=false, ready=null, key=null;
+  const update=()=>{btn.textContent=active?"Изключи известия":"Включи известия";};
+  btn.disabled=true;
+  (async()=>{
+   try{
+    await navigator.serviceWorker.register("/mail-push-sw.js",{scope:"/"});
+    ready=await navigator.serviceWorker.ready;
+    const sub=await ready.pushManager.getSubscription();
+    if(sub)active=!!(await device("status",{endpoint:sub.endpoint}));
+    if(gen!==generation)return;
+    const {data,error}=await db.functions.invoke("mos-mail-push",{body:{action:"key"}});
+    if(error||!data?.publicKey)throw Error("Системата за известия не е достъпна. Опитай по-късно.");
+    key=Uint8Array.from(atob(data.publicKey.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(data.publicKey.length/4)*4,"=")),c=>c.charCodeAt(0));
+    update();btn.disabled=false;note.textContent=active?"Включени за това устройство.":"Получавай известия дори когато пощата е затворена.";
+   }catch(e){note.textContent=e.message;btn.disabled=true;}
+  })();
+  btn.onclick=async()=>{
+   btn.disabled=true;
+   try{
+    if(active){await disable();active=false;note.textContent="Известията са изключени на това устройство.";}
+    else{
+     const permission=await Notification.requestPermission();
+     if(permission!=="granted")throw Error("Разреши известията от настройките на браузъра или телефона.");
+     let sub=await ready.pushManager.getSubscription();
+     if(sub && !active){await sub.unsubscribe();sub=null;}
+     sub=await ready.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+     try{await device("add",sub.toJSON());}catch(e){await sub.unsubscribe();throw e;}
+     active=true;note.textContent="Известията са включени на това устройство.";
+    }
+   }catch(e){note.textContent=e.message||"Не успяхме да настроим известията.";}finally{update();btn.disabled=false;}
+  };
+ }
+ new MutationObserver(sync).observe(container,{childList:true});
+ sync();
+})();
