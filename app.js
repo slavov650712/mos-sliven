@@ -764,12 +764,12 @@ async function mosLoadMailboxManager(){
   for(const m of rows){
    const item=document.createElement('div'),info=document.createElement('div'),label=document.createElement('strong'),sub=document.createElement('small'),tools=document.createElement('div');
    item.className='mm-item';info.className='mm-info';tools.className='mm-actions';label.textContent=m.display_name||m.owner_name||m.address;
-   sub.textContent=m.address+' · '+(m.enabled?'Активна':m.assigned?'Запазена · спряна':m.reserved?'Запазена · без достъп':'Свободна')+(m.owner_name&&m.owner_name!==label.textContent?' · Профил: '+m.owner_name:'');info.append(label,sub);item.append(info,tools);list.append(item);
+   sub.textContent=m.address+' · '+(m.enabled?'Активна':m.assigned?'Запазена · спряна':m.reserved?'Запазена · без достъп':'Свободна')+(m.shared_count>1?' · Споделена: '+m.shared_count+' профила':'')+(m.owner_name&&m.owner_name!==label.textContent?' · Профили: '+m.owner_name:'');info.append(label,sub);item.append(info,tools);list.append(item);
    button(tools,'Промени име',async()=>{const value=prompt('Показвано име за '+m.address+' (видимо и за външните получатели). Остави празно за автоматично име от профила.',m.display_name||m.owner_name||'');if(value===null)return;await rpc('rename',m.address,value.trim());await refresh();notice.textContent='Показваното име е записано за '+m.address+'.';});
    if(m.address==='admin@mossliven.com'){const protectedLabel=document.createElement('span');protectedLabel.textContent='Основна защитена кутия';tools.append(protectedLabel);continue}
-   if(m.enabled)button(tools,'Запази и спри',async()=>{if(!confirm('Да запазя ли '+m.address+' и да спра новите писма? Всички съществуващи писма и името ще останат.'))return;await rpc('archive',m.address);await refresh();notice.textContent='Кутията е запазена и спряна.'});
+   if(m.enabled)button(tools,'Запази и спри',async()=>{if(!confirm('Да запазя ли '+m.address+' и да спра новите писма и достъпа за ВСИЧКИ свързани профили? Всички съществуващи писма и името ще останат.'))return;await rpc('archive',m.address);await refresh();notice.textContent='Кутията е запазена и спряна.'});
    else if(m.assigned)button(tools,'Възстанови',async()=>{if(!confirm('Да възстановя ли активната поща '+m.address+'?'))return;await rpc('restore',m.address);await refresh();notice.textContent='Кутията е възстановена.'});
-   button(tools,'Изтрий завинаги',async()=>{const typed=prompt('Окончателно изтриване на '+m.address+' и всички писма и запазени контакти в нея. Потребителският профил не се изтрива. За потвърждение въведи точния адрес: '+m.address);if(typed!==m.address){notice.textContent='Изтриването е отменено.';return}await rpc('delete',m.address,typed);await refresh();notice.textContent='Кутията е изтрита.'},'mm-delete');
+   button(tools,'Изтрий завинаги',async()=>{const typed=prompt('Окончателно изтриване на '+m.address+' и всички писма и запазени контакти в нея за ВСИЧКИ свързани профили. Потребителските профили не се изтриват. За потвърждение въведи точния адрес: '+m.address);if(typed!==m.address){notice.textContent='Изтриването е отменено.';return}await rpc('delete',m.address,typed);await refresh();notice.textContent='Кутията е изтрита.'},'mm-delete');
   }
  }
  const create=card.querySelector('.mm-new'),reload=card.querySelector('.mm-refresh');
@@ -810,11 +810,12 @@ function start(t){epoch++;box.replaceChildren();out.textContent='';el(box,'h2',t
   if(!available.length)throw Error('Няма активна кутия.');
   const chosen=available.find(b=>b.address===preferredAddress)||available[0];
   chosenBox=chosen.address;acct.textContent=chosenBox;findNode('#account-name').textContent=chosen.name||'Моят профил';
+  if(chosen.shared){const badge=el(findNode('#identity'),'small','Споделена кутия · общи писма и папки');badge.style.cssText='display:block;color:#d4e4ef;font-size:12px;margin-top:5px';}
   if(available.length>1){
    css.textContent += '#box-switch{display:block;margin-top:8px;max-width:100%;text-align:left}#box-switch span{display:block;font-size:11px;color:#d4e4ef;margin-bottom:4px}#box-switch select{width:100%;max-width:340px;min-width:0;border:1px solid #7593aa;border-radius:8px;padding:8px 10px;color:#102747;background:#fff;font:600 13px/1.3 system-ui,sans-serif;cursor:pointer}@media(max-width:650px){#box-switch select{font-size:16px;min-height:44px}}';
    const label=el(findNode('#identity'),'label');label.id='box-switch';el(label,'span','Избери служебна кутия');
    const select=el(label,'select');select.setAttribute('aria-label','Избери служебна кутия');
-   for(const b of available)select.add(new Option(b.address+(b.name&&b.name!==b.address?' — '+b.name:''),b.address));
+   for(const b of available)select.add(new Option(b.address+(b.name&&b.name!==b.address?' — '+b.name:'')+(b.shared?' · споделена':''),b.address));
    select.value=chosenBox;select.onchange=()=>{
     if(busyActions){select.value=chosenBox;out.textContent='Изчакай текущото действие.';return;}
     if(box.querySelector('textarea')&&!confirm('Да сменя ли кутията? Незапазеното писмо няма да се запази.')){select.value=chosenBox;return;}
@@ -1930,20 +1931,20 @@ function postChoice(){
 function drawPostOptions(){
  const picker=$("post-address"),list=$("post-selected"),flag=$("perm-staff-mail");
  if(!picker||!list)return;
- picker.replaceChildren(new Option("Избери свободен или запазен адрес",""));
+ picker.replaceChildren(new Option("Избери свободен, запазен или споделен адрес",""));
  list.replaceChildren();
  for(const address of postSelected){
   const row=postOptions.find(x=>x.address===address);
   const item=document.createElement("div");item.className="post-assigned-row";
   const detail=document.createElement("div"),title=document.createElement("strong"),sub=document.createElement("small");
-  title.textContent=address;sub.textContent=row?.assigned&&row?.enabled?"Активна кутия":"Ще бъде свързана при запис";
+  title.textContent=address;sub.textContent=row?.assigned?(row.enabled?"Активна кутия":"Запазена · спряна")+(row.shared_count>1?" · Споделена с "+row.shared_count+" профила":""):(row?.shared_count>0||row?.reserved||row?.has_history?"Ще бъде споделена при запис — достъп и до старите писма":"Ще бъде свързана при запис");
   detail.append(title,sub);
   const remove=document.createElement("button");remove.type="button";remove.className="post-detach";remove.textContent="Премахни";remove.setAttribute("aria-label","Премахни "+address);
-  remove.onclick=()=>{if(flag.disabled||!postSelected.has(address))return;postSelected.delete(address);flag.checked=postSelected.size>0;drawPostOptions();$("post-note").textContent="Адресът ще бъде откачен при запис. Писмата се запазват.";};
+  remove.onclick=()=>{if(flag.disabled||!postSelected.has(address))return;postSelected.delete(address);flag.checked=postSelected.size>0;drawPostOptions();$("post-note").textContent="При запис ще бъде премахнат само достъпът на този профил. Писмата и достъпът на останалите се запазват.";};
   item.append(detail,remove);list.append(item);
  }
  if(!postSelected.size){const empty=document.createElement("small");empty.textContent="Няма избрани служебни адреси.";list.append(empty);}
- for(const row of postOptions)if(!postSelected.has(row.address))picker.add(new Option(row.address+(row.reserved||row.assigned&&!row.enabled?" · запазена":""),
+ for(const row of postOptions)if(!postSelected.has(row.address))picker.add(new Option(row.address+(row.shared_count>0?" · ползва се от "+row.shared_count+" профила":row.reserved||row.has_history?" · запазена":""),
  row.address));
  $("post-add").disabled=picker.options.length<=1;
  $("post-new").disabled=false;
@@ -1952,10 +1953,10 @@ function setupPostChoice(){
  const flag=$("perm-staff-mail");
  if(!flag||$("post-choice"))return;
  const wrap=document.createElement("div");wrap.id="post-choice";wrap.hidden=true;
- wrap.innerHTML='<style>#post-choice{grid-column:1/-1;background:#edf6ff;color:#102747;padding:14px;border:1px solid #d5e5f3;border-radius:12px;min-width:0}#post-choice strong,#post-choice small{display:block;overflow-wrap:anywhere}#post-choice .post-assigned-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #d5e5f3}#post-choice .post-assigned-row>div{min-width:0}#post-choice .post-assigned-row small{color:#53677b;font-size:12px}.post-detach{border:1px solid #e6b7b7;color:#9e3038;background:#fff7f7;padding:8px 12px;border-radius:8px;font-weight:600;cursor:pointer}.post-pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.post-pick select{flex:1;min-width:min(100%,210px);padding:10px;border:1px solid #c8d6e5;border-radius:8px;background:white;font:inherit}.post-help{margin-top:8px;line-height:1.45;color:#52687a}#post-note{margin-top:6px;color:#0b7056}#post-choice button:disabled{opacity:.55;cursor:default}@media(max-width:600px){.post-pick select{flex-basis:100%}.post-pick button,.post-detach{min-height:42px}}</style><strong>Служебни адреси към профила</strong><div id="post-selected" aria-live="polite"></div><label for="post-address">Добави съществуващ адрес</label><div class="post-pick"><select id="post-address"></select><button class="admin-action" type="button" id="post-add">＋ Добави</button><button class="admin-action secondary" type="button" id="post-new">＋ Нов адрес</button></div><small class="post-help">Можеш да избереш няколко адреса. Премахването спира достъпа, но не изтрива писмата. Натисни „Запази ролята и правата“, за да приложиш промените.</small><small id="post-note" role="status"></small>';
+ wrap.innerHTML='<style>#post-choice{grid-column:1/-1;background:#edf6ff;color:#102747;padding:14px;border:1px solid #d5e5f3;border-radius:12px;min-width:0}#post-choice strong,#post-choice small{display:block;overflow-wrap:anywhere}#post-choice .post-assigned-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #d5e5f3}#post-choice .post-assigned-row>div{min-width:0}#post-choice .post-assigned-row small{color:#53677b;font-size:12px}.post-detach{border:1px solid #e6b7b7;color:#9e3038;background:#fff7f7;padding:8px 12px;border-radius:8px;font-weight:600;cursor:pointer}.post-pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.post-pick select{flex:1;min-width:min(100%,210px);padding:10px;border:1px solid #c8d6e5;border-radius:8px;background:white;font:inherit}.post-help{margin-top:8px;line-height:1.45;color:#52687a}#post-note{margin-top:6px;color:#0b7056}#post-choice button:disabled{opacity:.55;cursor:default}@media(max-width:600px){.post-pick select{flex-basis:100%}.post-pick button,.post-detach{min-height:42px}}</style><strong>Служебни адреси към профила</strong><div id="post-selected" aria-live="polite"></div><label for="post-address">Добави съществуващ адрес (свободен или споделен)</label><div class="post-pick"><select id="post-address"></select><button class="admin-action" type="button" id="post-add">＋ Добави</button><button class="admin-action secondary" type="button" id="post-new">＋ Нов адрес</button></div><small class="post-help">Можеш да избереш няколко адреса, дори да се ползват от други профили. Споделената кутия има общи писма, папки, прочитане и кошче. Премахването прекратява достъпа само за избрания профил; писмата и достъпът на останалите се запазват. Натисни „Запази ролята и правата“, за да приложиш промените.</small><small id="post-note" role="status"></small>';
  (flag.closest("label")||flag).after(wrap);
  flag.addEventListener("change",()=>{if(flag.disabled)return;if(!flag.checked){postSelected.clear();drawPostOptions();$("post-note").textContent="Всички адреси ще бъдат откачени при запис.";}else{$("post-note").textContent="Избери един или повече адреса.";}postChoice();});
- $("post-add").onclick=()=>{const address=$("post-address").value;if(flag.disabled||!address||!postOptions.some(x=>x.address===address))return;postSelected.add(address);flag.checked=true;drawPostOptions();$("post-note").textContent="Адресът ще бъде свързан при запис.";};
+ $("post-add").onclick=()=>{const address=$("post-address").value;if(flag.disabled||!address||!postOptions.some(x=>x.address===address))return;postSelected.add(address);flag.checked=true;drawPostOptions();const row=postOptions.find(x=>x.address===address);$("post-note").textContent=row?.shared_count>0||row?.reserved||row?.has_history?"При запис профилът ще получи достъп до всички писма и ще може да изпраща от адреса.":"Адресът ще бъде свързан при запис.";};
  $("post-new").onclick=async()=>{
   const target=postReady,rev=permissionRevision;
   if(!canAssignRoles()||flag.disabled||!target||target!==readyMember)return;
@@ -2017,7 +2018,7 @@ async function loadMemberPermissions(userId) {
     const boxes=await supabaseClient.rpc('mos_post_api',{op:'options',args:{target:userId}});
     if(ticket!==permissionRevision||$("permission-user-select").value!==userId)return;
     if(boxes.error){showMessage($("permissions-status"),boxes.error.message);return}
-    postReady=userId;postOptions=Array.isArray(boxes.data)?boxes.data:[];postExpected=postOptions.filter(x=>x.assigned&&x.enabled).map(x=>x.address);postSelected=new Set(postExpected);drawPostOptions();
+    postReady=userId;postOptions=Array.isArray(boxes.data)?boxes.data:[];postExpected=postOptions.filter(x=>x.assigned).map(x=>x.address);postSelected=new Set(postExpected);drawPostOptions();
   }
   baseline=data;
   readyMember=userId;
@@ -2062,7 +2063,8 @@ function setupRoles(){
     if(postReady!==person.id||(mail&&!addresses.length)){showMessage($("permissions-status"),"Избери поне един служебен адрес или изключи достъпа до пощата.");return;}
     rights.staff_mail_access=mail;
     const removed=postExpected.filter(a=>!addresses.includes(a)),added=addresses.filter(a=>!postExpected.includes(a));
-    const mailText=(addresses.length?" Служебни пощи: "+addresses.join(", ")+".":" Без достъп до пощата.")+(removed.length?" Откачени адреси (писмата остават): "+removed.join(", ")+".":"");
+    const sharedAdds=added.filter(a=>postOptions.some(x=>x.address===a&&(x.shared_count>0||x.reserved||x.has_history)));
+    const mailText=(addresses.length?" Служебни пощи: "+addresses.join(", ")+".":" Без достъп до пощата.")+(removed.length?" Откачени адреси само от този профил (писмата остават): "+removed.join(", ")+".":"")+(sharedAdds.length?"\n\nСПОДЕЛЕНА ПОЩА: "+sharedAdds.join(", ")+". Новият профил ще има достъп до цялата стара и нова кореспонденция, изпращане, архивиране и изтриване на писма. Останалите профили запазват достъпа си. Спряна кутия ще се активира при добавяне.":"");
     const summary=chosen==="member" ? "Административният панел остава изключен; членът може да редактира само изрично отметнатите публични раздели." :
       rights.admin_panel_access ? (chosen==="youth" ? "Ще управлява настройките и правата на Админ МОС и Член." : "Няма да има достъп до „Регистрации“, „Настройки“ и „Членове и права“.") :
       "Достъпът до панела остава изключен.";
@@ -2074,7 +2076,7 @@ function setupRoles(){
     if(remove)remove.disabled=true;
     try{
       const params={target:person.id,chosen,rights,previous:roleKey(person)};
-      const {error,data}=await supabaseClient.rpc('mos_post_api',{op:'bind',args:{...params,mail,addresses,expected:postExpected}});
+      const {error,data}=await supabaseClient.rpc('mos_post_api',{op:'bind',args:{...params,mail,addresses,expected:postExpected,share_confirm:sharedAdds.length>0}});
       if(error||data!==true)throw error||Error("Записът не е потвърден.");
       showMessage(status,"Запазени са ролята и правата на "+(person.full_name||"члена")+".",true);
       await loadMembers();
