@@ -2394,6 +2394,110 @@ if ($("admin-settings-form")) {
 ===================================================== */
 
 // Public website analytics: anonymous browser counts only; no page history or user identifiers.
+// Cookie / local storage consent. Analytics is optional and disabled by default.
+const MOS_COOKIE_KEY="mos-cookie-choice-v1";
+const MOS_VISITOR_KEY="mos-visitor-stat-v1";
+let mosCookieMemory=null,mosDetailState=null,mosDetailBusy=false;
+function mosReadCookieChoice(){
+ let value=mosCookieMemory;
+ try{value=JSON.parse(localStorage.getItem(MOS_COOKIE_KEY)||"null")||value;}catch{}
+ return value&&typeof value.analytics==="boolean"&&Number.isFinite(value.until)&&Date.now()<value.until?value:null;
+}
+function mosPrivacySignal(){
+ return navigator.globalPrivacyControl===true||["1","yes"].includes(navigator.doNotTrack);
+}
+function mosAnalyticsAllowed(){
+ return mosReadCookieChoice()?.analytics===true&&!mosPrivacySignal();
+}
+function mosReadVisitor(){
+ try{return JSON.parse(localStorage.getItem(MOS_VISITOR_KEY)||"null");}catch{return null;}
+}
+async function mosForgetVisitor(token){
+ if(typeof token!=="string"||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(token))return;
+ try{await supabaseClient.rpc("mos_forget_public_visitor",{p_token:token});}catch{}
+}
+function mosBrowserFamily(){
+ const ua=navigator.userAgent||"";
+ if(/Edg|EdgiOS|EdgA/i.test(ua))return "edge";
+ if(/OPR|Opera/i.test(ua))return "opera";
+ if(/SamsungBrowser/i.test(ua))return "samsung";
+ if(/Firefox|FxiOS/i.test(ua))return "firefox";
+ if(/Chrome|CriOS|Chromium/i.test(ua))return "chrome";
+ if(/Safari/i.test(ua))return "safari";
+ return "other";
+}
+const MOS_STATS_SECTIONS=["начало","за-нас","инициативи","новини","събития","екип","галерия","контакти"];
+function mosPublicSection(){
+ const active=[...document.querySelectorAll(".page-view[id^='page-']")].find(e=>!e.hidden&&e.getClientRects().length);
+ const key=active?.id.slice(5);
+ return MOS_STATS_SECTIONS.includes(key)?key:null;
+}
+async function mosDetailTick(){
+ if(portal!=="site"||location.origin!==MOS_CONFIG.siteUrl||/bot|crawler|spider|headless|preview/i.test(navigator.userAgent||"")||!publicVisitorEligible||window.MOS_STATE.profile?.status==="approved"||!mosAnalyticsAllowed()||document.visibilityState!=="visible"){mosDetailState=null;return;}
+ const entry=mosReadVisitor(),section=mosPublicSection();
+ if(!entry?.token||entry.excluded||!section){mosDetailState=null;return;}
+ if(mosDetailBusy)return;
+ const time=Date.now(),old=mosDetailState;
+ mosDetailState={token:entry.token,section,time};
+ const delta=old?.token===entry.token?Math.max(0,Math.min(30,Math.floor((time-old.time)/1000))):0;
+ const prior=old?.token===entry.token&&MOS_STATS_SECTIONS.includes(old.section)?old.section:section;
+ mosDetailBusy=true;
+ try{
+  const send=async(key,seconds)=>{
+   if(!mosAnalyticsAllowed()||!publicVisitorEligible||mosReadVisitor()?.token!==entry.token)return;
+   await supabaseClient.rpc("mos_record_visitor_detail",{p_token:entry.token,p_device:classifyVisitorDevice(),p_browser:mosBrowserFamily(),p_section:key,p_seconds:seconds,p_consent:true});
+  };
+  await send(prior,delta);
+  if(prior!==section)await send(section,0);
+ }catch{}finally{
+  mosDetailBusy=false;
+  if(!mosAnalyticsAllowed())void mosForgetVisitor(entry.token);
+ }
+}
+function mosSetCookieChoice(analytics){
+ const old=mosReadVisitor();
+ mosCookieMemory={analytics:analytics===true&&!mosPrivacySignal(),until:Date.now()+180*86400000};
+ try{localStorage.setItem(MOS_COOKIE_KEY,JSON.stringify(mosCookieMemory));}catch{}
+ mosDetailState=null;
+ if(!mosCookieMemory.analytics){
+  try{localStorage.removeItem(MOS_VISITOR_KEY);}catch{}
+  if(old?.token)void mosForgetVisitor(old.token);
+ }else if(publicVisitorEligible){
+  void recordPublicVisitor(false).then(()=>mosDetailTick());
+ }
+ document.getElementById("mos-cookie-banner")?.remove();
+}
+function mosOpenCookieBanner(settings=false){
+ if(portal!=="site"||document.getElementById("mos-cookie-banner"))return;
+ const styleId="mos-cookie-style";
+ if(!document.getElementById(styleId)){
+  const style=document.createElement("style");style.id=styleId;
+  style.textContent="#mos-cookie-banner{position:fixed;z-index:2100;left:clamp(12px,3vw,40px);bottom:clamp(12px,3vw,40px);width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;padding:23px;border:1px solid #d5e0eb;border-radius:20px;box-shadow:0 12px 50px #10274733;background:#fff;color:#102747;font:14px/1.55 system-ui,sans-serif}#mos-cookie-banner h2{margin:0 0 7px;font-size:21px;line-height:1.3}#mos-cookie-banner p{margin:0 0 14px;color:#465b71}#mos-cookie-banner a{color:#145ba3;text-decoration:underline}#mos-cookie-banner .mos-cookie-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}#mos-cookie-banner button{min-height:44px;padding:10px 12px;border:1px solid #185789;border-radius:10px;background:#185789;color:white;font:600 13px/1.3 system-ui,sans-serif;cursor:pointer}#mos-cookie-banner button:hover{background:#10436f}#mos-cookie-banner button:focus-visible,#mos-cookie-banner input:focus-visible{outline:2px solid #2878c7;outline-offset:3px}#mos-cookie-banner .mos-cookie-secondary{grid-column:1/-1;background:white;color:#185789}#mos-cookie-banner .mos-cookie-options{margin:12px 0;padding:13px;border:1px solid #e1e9f1;border-radius:12px;background:#f6f9fc}#mos-cookie-banner .mos-cookie-options label{display:flex;align-items:flex-start;gap:10px;margin:8px 0;color:#102747;font-weight:600}#mos-cookie-banner input{accent-color:#185789;width:18px;height:18px;flex-shrink:0}#mos-cookie-banner small{display:block;color:#52687a;font-weight:400}#mos-cookie-banner [hidden]{display:none!important}#mos-cookie-footer{font:inherit;border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer;padding:0;min-height:32px}@media(max-width:420px){#mos-cookie-banner{padding:16px}#mos-cookie-banner .mos-cookie-actions{grid-template-columns:1fr}}";
+  document.head.append(style);
+ }
+ const box=document.createElement("section");box.id="mos-cookie-banner";box.setAttribute("role","region");box.setAttribute("aria-labelledby","mos-cookie-title");
+ box.innerHTML='<h2 id="mos-cookie-title">Настройки за бисквитки</h2><p>Използваме необходимото локално съхранение за вход и работа на сайта. С твое съгласие отчитаме обобщена статистика за посещения, устройства, браузъри, раздели и активно време. Не използваме рекламни бисквитки.</p><p><a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика за поверителност</a></p><div class="mos-cookie-options" hidden><label><input type="checkbox" checked disabled><span>Необходими<small>Вход, сигурност и запомняне на избора.</small></span></label><label><input type="checkbox" id="mos-cookie-analytics"><span>Статистически<small>Само за посещенията на външни посетители. Няма достъп до имена, имейли или лична поща.</small></span></label><small class="mos-cookie-signal" hidden>Браузърът ти е настроен да не допуска проследяване. Статистиката остава изключена.</small></div><div class="mos-cookie-actions"><button type="button" data-choice="all">Приеми всички</button><button type="button" data-choice="necessary">Само необходимите</button><button type="button" data-choice="settings" class="mos-cookie-secondary">Настройки</button><button type="button" data-choice="save" class="mos-cookie-secondary" hidden>Запази избора</button></div>';
+ const analytics=box.querySelector("#mos-cookie-analytics"),options=box.querySelector(".mos-cookie-options"),save=box.querySelector('[data-choice="save"]'),open=box.querySelector('[data-choice="settings"]');
+ analytics.checked=mosAnalyticsAllowed(); analytics.disabled=mosPrivacySignal();box.querySelector(".mos-cookie-signal").hidden=!mosPrivacySignal();
+ function reveal(){options.hidden=false;save.hidden=false;open.hidden=true;analytics.focus();}
+ box.querySelector('[data-choice="all"]').onclick=()=>mosSetCookieChoice(true);
+ box.querySelector('[data-choice="necessary"]').onclick=()=>mosSetCookieChoice(false);
+ open.onclick=reveal;save.onclick=()=>mosSetCookieChoice(analytics.checked);
+ document.body.append(box);if(settings)reveal();
+}
+function mosSetupCookies(){
+ if(portal!=="site")return;
+ const footer=document.querySelector("footer nav")||document.querySelector("footer");
+ if(footer&&!document.getElementById("mos-cookie-footer")){
+  const btn=document.createElement("button");btn.type="button";btn.id="mos-cookie-footer";btn.textContent="Настройки за бисквитки";btn.style.cssText="font:inherit;color:inherit;border:0;background:transparent;text-decoration:underline;cursor:pointer;padding:4px";btn.onclick=()=>mosOpenCookieBanner(true);footer.append(btn);
+ }
+ if(!mosReadCookieChoice())mosOpenCookieBanner();
+ setInterval(()=>void mosDetailTick(),15000);
+ window.addEventListener("hashchange",()=>void mosDetailTick());
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")mosDetailState=null;else void mosDetailTick();});
+ window.addEventListener("storage",e=>{if(e.key===MOS_COOKIE_KEY){mosCookieMemory=null;mosDetailState=null;if(!mosAnalyticsAllowed())document.getElementById("mos-cookie-banner")?.remove();else if(publicVisitorEligible)void recordPublicVisitor(false);}});
+}
+
 function classifyVisitorDevice(){
  const ua=navigator.userAgent||"";
  if(/iPad/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1))return "ipad";
@@ -2405,12 +2509,14 @@ function classifyVisitorDevice(){
  return "other";
 }
 async function recordPublicVisitor(approved){
- const key="mos-visitor-stat-v1";
+ if(!approved&&!mosAnalyticsAllowed())return;
+ const key=MOS_VISITOR_KEY;
  try{
   const time=Date.now(),ttl=30*24*60*60*1000;
   let previous;try{previous=JSON.parse(localStorage.getItem(key)||"null");}catch{previous=null;}
   const valid=previous&&typeof previous.token==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(previous.token)&&Number.isFinite(previous.last)&&previous.last<=time&&time-previous.last<ttl;
   if(approved){
+   if(!valid&&!mosAnalyticsAllowed())return;
    // Remove any guest count from this browser if its approved identity is now known.
    const entry={token:valid?previous.token:crypto.randomUUID(),last:time,excluded:true};
    localStorage.setItem(key,JSON.stringify(entry));
@@ -2426,13 +2532,15 @@ async function recordPublicVisitor(approved){
   const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Sofia",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(time));
   const entry=valid?{...previous,last:time}:{token:crypto.randomUUID(),last:time};
   localStorage.setItem(key,JSON.stringify(entry));
-  if(entry.day===day)return;
+  if(entry.day===day){void mosDetailTick();return;}
   const {data,error}=await supabaseClient.rpc("mos_record_public_visitor",{p_token:entry.token,p_device:classifyVisitorDevice()});
   if(error)return;
+  if(!mosAnalyticsAllowed()){void mosForgetVisitor(entry.token);return;}
   let latest;try{latest=JSON.parse(localStorage.getItem(key)||"null");}catch{return;}
   if(latest?.token!==entry.token||latest?.excluded)return;
   latest.day=day;if(data==="excluded")latest.excluded=true;
   localStorage.setItem(key,JSON.stringify(latest));
+  void mosDetailTick();
  }catch{/* Analytics must never interrupt the website or sign-in. */}
 }
 document.addEventListener("visibilitychange",()=>{if(publicVisitorEligible&&document.visibilityState==="visible")void recordPublicVisitor(false);});
@@ -2441,6 +2549,30 @@ const visitorDeviceLabels={
  windows:"Windows компютър",mac:"Mac",linux_chromeos:"Linux / Chromebook",other:"Други устройства"
 };
 function removeVisitorStatistics(){document.getElementById("mos-visitor-statistics")?.remove();}
+async function mosDrawVisitorDetails(card,actor){
+ const target=card.querySelector(".mos-stats-details");
+ if(!target)return;
+ try{
+  const {data,error}=await supabaseClient.rpc("mos_get_visitor_details");
+  if(!card.isConnected||window.MOS_STATE.user?.id!==actor)return;
+  if(error||data?.allowed!==true){target.replaceChildren();return;}
+  const labels={chrome:"Chrome",edge:"Edge",safari:"Safari",firefox:"Firefox",opera:"Opera",samsung:"Samsung Internet",other:"Други"};
+  const sections={"начало":"Начало","за-нас":"За нас","инициативи":"Инициативи","новини":"Новини","събития":"Събития","екип":"Екип","галерия":"Галерия","контакти":"Контакти"};
+  const fmt=new Intl.NumberFormat("bg-BG");
+  const duration=s=>{const n=Math.max(0,Math.round(Number(s)||0));return n>=3600?Math.floor(n/3600)+" ч "+Math.floor(n%3600/60)+" мин":Math.floor(n/60)+" мин "+n%60+" сек";};
+  target.innerHTML='<div style="border-top:1px solid #dfe8f1;margin-top:22px;padding-top:20px"><h3>Допълнителна статистика</h3><p>Последните 30 дни · само при съгласие за статистически бисквитки</p><div class="mos-stats-metrics"><div class="mos-stats-metric"><strong data-detail="visitors">–</strong><span>Браузъри със съгласие</span></div><div class="mos-stats-metric"><strong data-detail="time">–</strong><span>Общо активно време</span></div><div class="mos-stats-metric"><strong data-detail="avg">–</strong><span>Средно на браузър за ден</span></div></div><strong>Браузъри</strong><div data-detail="browsers"></div><strong style="display:block;margin-top:18px">Посетени раздели</strong><div data-detail="sections"></div><p style="margin-top:12px">Приблизителни данни за видими раздели; времето се отчита през кратки интервали. Не се показва индивидуална история.</p></div>';
+  target.querySelector('[data-detail="visitors"]').textContent=fmt.format(Number(data.visitors)||0);
+  target.querySelector('[data-detail="time"]').textContent=duration(data.active_seconds);
+  target.querySelector('[data-detail="avg"]').textContent=duration(data.browser_days?data.active_seconds/data.browser_days:0);
+  const draw=(name,rows,map,withTime)=>{
+   const list=target.querySelector('[data-detail="'+name+'"]');
+   if(!rows?.length){const msg=document.createElement("p");msg.textContent="Все още няма данни.";list.append(msg);return;}
+   for(const row of rows){const line=document.createElement("div");line.className="mos-stats-row";line.style.gridTemplateColumns="minmax(0,1fr) auto";const label=document.createElement("span");label.textContent=map[row.key]||"Други";const val=document.createElement("span");val.className="mos-stats-value";val.textContent=fmt.format(Number(row.count)||0)+(withTime?" · "+duration(row.seconds):"");line.append(label,val);list.append(line);}
+  };
+  draw("browsers",data.browsers,labels,false);draw("sections",data.sections,sections,true);
+ }catch{if(card.isConnected&&window.MOS_STATE.user?.id===actor)target.textContent="Допълнителната статистика временно не е достъпна.";}
+}
+
 async function loadVisitorStatistics(){
  if(portal!=="admin"||!window.MOS_ACCESS.adminPanel||window.MOS_STATE.profile?.status!=="approved"){removeVisitorStatistics();return;}
  const dashboard=document.querySelector('[data-admin-section="dashboard"]');
@@ -2471,7 +2603,7 @@ async function loadVisitorStatistics(){
 <div class="mos-stats-metrics"><div class="mos-stats-metric"><strong data-visitor-count="today">–</strong><span>Днес</span></div><div class="mos-stats-metric"><strong data-visitor-count="last7">–</strong><span>7 дни</span></div><div class="mos-stats-metric"><strong data-visitor-count="last30">–</strong><span>30 дни</span></div></div>
 <div class="mos-stats-tools"><strong>Устройства</strong><select class="mos-stats-period" aria-label="Период за устройства"><option value="today">Днес</option><option value="last7">Последните 7 дни</option><option value="last30" selected>Последните 30 дни</option></select></div>
 <div class="mos-stats-devices"></div><p class="mos-stats-footer" role="status">Зареждане…</p>
-<p style="margin-top:8px;font-size:12px">Приблизителен брой различни браузъри, а не идентифицирани хора. Статистиката започва от включването на функцията.</p>`;
+<p style="margin-top:8px;font-size:12px">Приблизителен брой различни браузъри, а не идентифицирани хора. Новите посещения се отчитат само при съгласие за статистически бисквитки. Възможно е да има по-стари данни отпреди въвеждането на избора.</p><div class="mos-stats-details"></div>`;
   dashboard.append(card);
  }
  const refresh=card.querySelector(".mos-stats-refresh"),period=card.querySelector(".mos-stats-period"),devices=card.querySelector(".mos-stats-devices"),note=card.querySelector(".mos-stats-footer");
@@ -2504,6 +2636,7 @@ async function loadVisitorStatistics(){
   if(data?.allowed!==true){card.remove();return;}
   period.onchange=()=>render(data);
   render(data);
+  void mosDrawVisitorDetails(card,actor);
  }catch{if(card.isConnected&&window.MOS_STATE.user?.id===actor)note.textContent="Статистиката не се зареди. Опитай „Обнови“.";}
  finally{refresh.disabled=false;}
 }
@@ -2925,6 +3058,7 @@ function setupDocs(){
 }
 syncSettingsAccess();
 setupPortals();
+mosSetupCookies();
 if(portal==="editor"){
   setupMedia();setupInitiatives();
   $("team-phone")?.closest("label")?.setAttribute("hidden","");
