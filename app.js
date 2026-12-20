@@ -733,7 +733,7 @@ async function mosLoadMailboxManager(){
  let card=document.getElementById('mos-mailbox-manager');
  if(!card){
   card=document.createElement('section');card.id='mos-mailbox-manager';
-  card.innerHTML='<style>#mos-mailbox-manager{margin:24px 0;padding:24px;background:#fff;border:1px solid #dfebed;border-radius:18px;color:#15324c}#mos-mailbox-manager h3{margin:0 0 8px}#mos-mailbox-manager .mm-create,#mos-mailbox-manager .mm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mos-mailbox-manager .mm-create{margin:16px 0}#mos-mailbox-manager input{min-width:120px;max-width:100%;padding:10px;border:1px solid #c8dce2;border-radius:8px}#mos-mailbox-manager button{padding:9px 13px;border:1px solid #c8dcdf;border-radius:8px;background:#eff7f5;color:#164c45;font:600 13px system-ui;cursor:pointer}#mos-mailbox-manager .mm-delete{color:#a62334;background:#fff4f4;border-color:#e4b7bd}#mos-mailbox-manager .mm-item{padding:14px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid #e1eaef}#mos-mailbox-manager .mm-info{min-width:0;overflow-wrap:anywhere}#mos-mailbox-manager .mm-info strong,#mos-mailbox-manager .mm-info small{display:block}#mos-mailbox-manager .mm-info small{color:#516a7b;margin-top:3px}#mos-mailbox-manager [role=status]{color:#145c49;margin:10px 0}</style><h3>Служебни пощенски кутии</h3><p>Създаване, запазване, възстановяване и окончателно изтриване на служебни адреси.</p><div class="mm-create"><input aria-label="Име на служебен адрес" placeholder="ivan" autocomplete="off"><strong>@mossliven.com</strong><button type="button" class="mm-new">Създай адрес</button><button type="button" class="mm-refresh">Обнови</button></div><p role="status"></p><div class="mm-list"></div>';
+  card.innerHTML='<style>#mos-mailbox-manager{margin:24px 0;padding:24px;background:#fff;border:1px solid #dfebed;border-radius:18px;color:#15324c}#mos-mailbox-manager h3{margin:0 0 8px}#mos-mailbox-manager .mm-create,#mos-mailbox-manager .mm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mos-mailbox-manager .mm-create{margin:16px 0}#mos-mailbox-manager input{min-width:120px;max-width:100%;padding:10px;border:1px solid #c8dce2;border-radius:8px}#mos-mailbox-manager button{padding:9px 13px;border:1px solid #c8dcdf;border-radius:8px;background:#eff7f5;color:#164c45;font:600 13px system-ui;cursor:pointer}#mos-mailbox-manager .mm-delete{color:#a62334;background:#fff4f4;border-color:#e4b7bd}#mos-mailbox-manager .mm-item{padding:14px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid #e1eaef}#mos-mailbox-manager .mm-info{min-width:0;overflow-wrap:anywhere}#mos-mailbox-manager .mm-info strong,#mos-mailbox-manager .mm-info small{display:block}#mos-mailbox-manager .mm-info small{color:#516a7b;margin-top:3px}#mos-mailbox-manager [role=status]{color:#145c49;margin:10px 0}</style><h3>Служебни пощенски кутии</h3><p>Създаване, показвано име, запазване и управление на служебни адреси. Името се използва и при изпращане към външни пощи.</p><div class="mm-create"><input aria-label="Име на служебен адрес" placeholder="ivan" autocomplete="off"><strong>@mossliven.com</strong><button type="button" class="mm-new">Създай адрес</button><button type="button" class="mm-refresh">Обнови</button></div><p role="status"></p><div class="mm-list"></div>';
   dashboard.append(card);
  }
  const notice=card.querySelector('[role=status]'),list=card.querySelector('.mm-list'),input=card.querySelector('input');
@@ -746,9 +746,10 @@ async function mosLoadMailboxManager(){
   if(!rows.length)list.textContent='Няма създадени адреси.';
   for(const m of rows){
    const item=document.createElement('div'),info=document.createElement('div'),label=document.createElement('strong'),sub=document.createElement('small'),tools=document.createElement('div');
-   item.className='mm-item';info.className='mm-info';tools.className='mm-actions';label.textContent=m.address;
-   sub.textContent=(m.enabled?'Активна':m.assigned?'Запазена · спряна':'Свободна')+(m.owner_name?' · '+m.owner_name:'');info.append(label,sub);item.append(info,tools);list.append(item);
-   if(m.address==='admin@mossliven.com'){tools.textContent='Основна защитена кутия';continue}
+   item.className='mm-item';info.className='mm-info';tools.className='mm-actions';label.textContent=m.display_name||m.owner_name||m.address;
+   sub.textContent=m.address+' · '+(m.enabled?'Активна':m.assigned?'Запазена · спряна':'Свободна')+(m.owner_name&&m.owner_name!==label.textContent?' · Профил: '+m.owner_name:'');info.append(label,sub);item.append(info,tools);list.append(item);
+   button(tools,'Промени име',async()=>{const value=prompt('Показвано име за '+m.address+' (видимо и за външните получатели). Остави празно за автоматично име от профила.',m.display_name||m.owner_name||'');if(value===null)return;await rpc('rename',m.address,value.trim());await refresh();notice.textContent='Показваното име е записано за '+m.address+'.';});
+   if(m.address==='admin@mossliven.com'){const protectedLabel=document.createElement('span');protectedLabel.textContent='Основна защитена кутия';tools.append(protectedLabel);continue}
    if(m.enabled)button(tools,'Запази и спри',async()=>{if(!confirm('Да спрете ли '+m.address+'? Писмата се запазват, но кутията няма да приема или изпраща нови.'))return;await rpc('archive',m.address);await refresh();notice.textContent='Кутията е запазена и спряна.'});
    else{if(m.assigned)button(tools,'Възстанови',async()=>{await rpc('restore',m.address);await refresh();notice.textContent='Кутията е възстановена.'});button(tools,'Изтрий завинаги',async()=>{const typed=prompt('Всички писма в тази кутия ще се изтрият необратимо. За потвърждение въведи '+m.address);if(typed!==m.address){notice.textContent='Изтриването е отменено.';return}await rpc('delete',m.address,typed);await refresh();notice.textContent='Кутията е изтрита.'},'mm-delete')}
   }
@@ -868,7 +869,8 @@ function setupMailPresence(address){
 function personInfo(m){
  const raw=String(m.peer||'').trim(), match=raw.match(/^(.*?)\s*<([^<>]+)>\s*$/);
  const address=match?match[2].trim():raw;
- const name=(match?match[1].trim().replace(/^"|"$/g,''):'')||contacts[m.id]||'';
+ const suggested=String(m.display_name||contacts[m.id]||(match?match[1].trim().replace(/^"|"$/g,''):'')||'').trim();
+ const name=suggested.toLowerCase()===address.toLowerCase()?'':suggested;
  const domain=address.includes('@')?address.split('@').pop():'';
  const local=address.split('@')[0]||'';
  const technical=!name&&(/^(sesmail|bounce|bounces|mail-bounce|return|em|email)\./i.test(domain)&&local.length>30 || /^[\da-f-]{35,}/i.test(local));
@@ -1045,7 +1047,9 @@ function chooseMailDrive(body){
 }
 
 function show(m,folder=m.folder,page=0){
- start(m.title||'(Без тема)');const info=personInfo(m),sender=el(box,'div');sender.className='sender';avatar(sender,info);const who=el(sender,'div');who.className='person';el(who,'strong',info.name);el(who,'small',(info.technical?'Запазен технически адрес: ':(m.folder==='sent'||(m.folder==='archive'&&m.archive_from==='sent')||(m.folder==='trash'&&m.trash_from==='sent'))?'До: ':'От: ')+info.address);if(info.technical)el(box,'p','Оригиналният адрес на подателя не е бил запазен при получаване на това писмо.');
+ start(m.title||'(Без тема)');const info=personInfo(m),sender=el(box,'div');sender.className='sender';avatar(sender,info);const who=el(sender,'div');who.className='person';el(who,'strong',info.name);if(info.name!==info.address||info.technical)el(who,'small',(info.technical?'Запазен технически адрес: ':(m.folder==='sent'||(m.folder==='archive'&&m.archive_from==='sent')||(m.folder==='trash'&&m.trash_from==='sent'))?'До: ':'От: ')+info.address);
+ if(/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(info.address)&&!info.address.toLowerCase().endsWith('@mossliven.com')&&!info.technical){btn(sender,info.name===info.address?'Запиши име':'Промени контакт',async()=>{const val=prompt('Име на '+info.address+' само в твоята служебна кутия. Празно поле премахва запазеното име.',info.name===info.address?'':info.name);if(val===null)return;const {data,error}=await supabaseClient.rpc('mos_post_set_contact',{p_letter:m.id,p_name:val.trim()});if(error)throw Error(error.message);m.display_name=data?.name||null;contacts[m.id]=m.display_name;show(m,folder,page);});}
+ if(info.technical)el(box,'p','Оригиналният адрес на подателя не е бил запазен при получаване на това писмо.');
  renderMailBody(m);
  for(const f of m.files)btn(box,'Свали '+f.filename,()=>{const a=document.createElement('a');a.download=f.filename;a.href='data:application/octet-stream;base64,'+f.fileblob;a.click()});
  if((m.folder==='inbox'||(m.folder==='archive'&&m.archive_from==='inbox'))&&!info.technical)btn(box,'Отговори',()=>compose({peer:personInfo(m).address,title:/^Re:/i.test(m.title||'')?m.title:'Re: '+(m.title||'')}));
@@ -1054,6 +1058,7 @@ function show(m,folder=m.folder,page=0){
 }
 function compose(m={}){
  start(m.id?'Редакция на чернова':'Ново писмо');
+ const fromLine=el(box,'p','От: '+(findNode('#account-name').textContent||'МОС – Сливен')+' <'+acct.textContent+'>');fromLine.style.cssText='font-size:13px;color:#52687a;margin:0 0 16px;overflow-wrap:anywhere';
  const peer=field(box,'До • имейл адрес',m.peer||'','email'),title=field(box,'Тема',m.title),body=field(box,'Съобщение',m.body,'textarea'),file=field(box,'Прикачи файлове • до 600 KB общо','','file');file.multiple=true;
  peer.placeholder='име или пълен имейл адрес';peer.addEventListener('blur',()=>{const s=peer.value.trim();if(s&&!s.includes('@'))try{peer.value=mosStaffAddress(s)}catch{}});
  const cloud=el(box,'div');cloud.className='row';
@@ -1085,7 +1090,7 @@ function compose(m={}){
           if(result.error?.context?.json)try{data=await result.error.context.json()}catch{}
           if(data?.accepted_by_provider&&!data.ok)throw Error('Писмото е прието от доставчика, но записът в Изпратени не е потвърден. Не го изпращай повторно.');
           if(result.error||!data?.ok){
-            const errors={MAIL_LIMIT_REACHED:'Общият безплатен лимит за изпращане е достигнат.',MAIL_FORBIDDEN:'Нямаш право да изпращаш от тази кутия.',INVALID_MESSAGE:'Провери получателя, темата и текста на писмото.',INVALID_ATTACHMENTS:'Провери прикачените файлове (до 600 KB общо).',PROVIDER_REJECTED:'Доставчикът отказа писмото. То не е изпратено.',PROVIDER_RESULT_UNKNOWN:'Резултатът от доставчика не е потвърден. Не изпращай повторно, преди да провериш.',SIGN_IN_REQUIRED:'Влез отново в сайта.'};
+            const errors={MAIL_LIMIT_REACHED:'Общият безплатен лимит за изпращане е достигнат.',MAIL_FORBIDDEN:'Нямаш право да изпращаш от тази кутия.',INVALID_MESSAGE:'Провери получателя, темата и текста на писмото.',INVALID_ATTACHMENTS:'Провери прикачените файлове (до 600 KB общо).',PROVIDER_REJECTED:'Доставчикът отказа писмото. То не е изпратено.',PROVIDER_RESULT_UNKNOWN:'Резултатът от доставчика не е потвърден. Не изпращай повторно, преди да провериш.',SENDER_NAME_UNAVAILABLE:'Името на служебната поща не може да се зареди. Опитай отново след обновяване.',SIGN_IN_REQUIRED:'Влез отново в сайта.'};
             throw Error(errors[data?.error]||'Изпращането не е потвърдено. Провери папката Изпратени, преди да опиташ пак.');
           }
           let note='Писмото е прието за изпращане от доставчика.';
