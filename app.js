@@ -261,7 +261,82 @@ async function refreshCredits() {
     console.warn("Имената не се заредиха.", e.message);
   }
 }
+// Separate presence for site and admin pages; never runs inside the mail or Google portals.
+let sitePresenceController=null;
+function stopSitePresence(){
+ const old=sitePresenceController;sitePresenceController=null;old?.stop();
+}
+function startSitePresence(){
+ const actor=window.MOS_STATE.user?.id,profile=window.MOS_STATE.profile;
+ if(!['site','admin'].includes(portal)||(portal==='admin'&&!window.MOS_ACCESS.adminPanel)||!actor||profile?.status!=='approved'||profile.id!==actor){stopSitePresence();return;}
+ if(sitePresenceController?.actor===actor){sitePresenceController.refresh();return;}
+ stopSitePresence();
+ let sessionId;try{sessionId=crypto.randomUUID()}catch{return;}
+ const menu=$("user-menu");
+ if(!menu)return;
+ if(!$("mos-site-presence-style")){
+  const style=document.createElement("style");style.id="mos-site-presence-style";
+  style.textContent=".mos-site-presence{position:relative;flex:0 0 auto;min-width:0}.mos-site-presence>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;background:#e6f4ed;color:#075b49;border:1px solid #c6e5d7;border-radius:12px;padding:10px 13px;font:600 13px/1.3 system-ui,sans-serif;white-space:nowrap}.mos-site-presence>summary::-webkit-details-marker{display:none}.mos-site-presence>summary:before{content:'';width:9px;height:9px;border-radius:50%;background:#198f61;box-shadow:0 0 0 3px #d1ecdf}.mos-site-presence>summary:focus-visible{outline:2px solid #08775f;outline-offset:2px}.mos-site-presence-card{position:absolute;top:calc(100% + 10px);right:0;width:300px;max-width:90vw;z-index:1000;border:1px solid #dce5ed;border-radius:14px;background:white;box-shadow:0 12px 30px #10274726;padding:16px;text-align:left;color:#102747;font:14px/1.4 system-ui,sans-serif}.mos-site-presence-card strong{display:block;font-size:15px}.mos-site-presence-card small{display:block;color:#52687a;font-size:12px}.mos-site-presence-list{display:grid;max-height:300px;overflow:auto;margin:10px 0}.mos-site-presence-person{display:grid;grid-template-columns:10px minmax(0,1fr);align-items:start;gap:10px;padding:9px 0;border-top:1px solid #edf2f6}.mos-site-presence-dot{width:9px;height:9px;margin-top:5px;border-radius:100%;background:#a7b3bd}.mos-site-presence-dot.online{background:#1b9b66}.mos-site-presence-person b{display:block;overflow-wrap:anywhere;font-size:13px}.mos-site-presence-person small.online{color:#08775f;font-weight:600}@media(max-width:720px){.mos-site-presence>summary{padding:9px 10px;font-size:12px}.mos-site-presence-card{position:fixed;top:85px;left:12px;right:12px;width:auto;max-width:none;max-height:70vh;overflow:auto}}";
+  document.head.append(style);
+ }
+ const panel=document.createElement("details");panel.id="mos-site-presence";panel.className="mos-site-presence";panel.hidden=true;panel.style.display="none";
+ const summary=document.createElement("summary");summary.textContent="На линия в сайта";
+ const card=document.createElement("div");card.className="mos-site-presence-card";
+ const title=document.createElement("strong");title.textContent="Активност в сайта";
+ const count=document.createElement("small");
+ const roster=document.createElement("div");roster.className="mos-site-presence-list";
+ const note=document.createElement("small");note.textContent="Отчита се отворен и видим сайт или панел, отделно от служебната поща.";
+ card.append(title,count,roster,note);panel.append(summary,card);
+ const logout=$("logout-button");menu.insertBefore(panel,logout?.parentNode===menu?logout:null);
+ let busy=false,queued=false,stopped=false,suspended=false,announced=false,timer=null,lastSignature="";
+ const allowed=()=>window.MOS_STATE.user?.id===actor&&window.MOS_STATE.profile?.id===actor&&window.MOS_STATE.profile?.status==="approved";
+ const visible=()=>!stopped&&!suspended&&allowed()&&document.visibilityState==="visible";
+ function conceal(){panel.hidden=true;panel.style.display="none";panel.open=false;roster.replaceChildren();lastSignature="";}
+ function draw(data){
+  if(data?.can_view!==true||!Array.isArray(data.users)){conceal();return;}
+  const rows=data.users.slice().sort((a,b)=>Number(b.online===true)-Number(a.online===true)||String(a.name).localeCompare(String(b.name),"bg"));
+  const online=rows.filter(x=>x.online===true).length;
+  panel.hidden=false;panel.style.display="inline-block";
+  summary.textContent="На линия в сайта · "+online;
+  count.textContent=online+" на линия от "+rows.length+" одобрени потребители";
+  const sig=JSON.stringify(rows);
+  if(sig===lastSignature)return;lastSignature=sig;
+  roster.replaceChildren();
+  for(const person of rows){
+   const item=document.createElement("div");item.className="mos-site-presence-person";
+   const dot=document.createElement("span");dot.className="mos-site-presence-dot"+(person.online===true?" online":"");dot.setAttribute("aria-hidden","true");
+   const text=document.createElement("div");const name=document.createElement("b");name.textContent=(person.name||"Потребител")+(person.self===true?" (Ти)":"");
+   const status=document.createElement("small");status.textContent=person.online===true?"На линия":"Извън линия";status.className=person.online===true?"online":"";
+   text.append(name,status);item.append(dot,text);roster.append(item);
+  }
+ }
+ async function sync(){
+  if(busy){queued=true;return;}
+  const on=visible();
+  if(!on&&!announced)return;
+  busy=true;if(on)announced=true;
+  try{
+   const {data,error}=await supabaseClient.rpc("mos_site_presence",{p_session:sessionId,p_active:on});
+   if(!on){announced=!!error;return;}
+   if(!visible()){queued=true;return;}
+   if(error)conceal();else draw(data);
+  }catch{if(on&&visible())conceal();}
+  finally{busy=false;if(queued){queued=false;void sync();}}
+ }
+ function onVisibility(){if(!visible())conceal();void sync();}
+ function hide(){suspended=true;conceal();void sync();}
+ function resume(){suspended=false;void sync();}
+ function stop(){if(stopped)return;stopped=true;clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",resume);panel.remove();void sync();}
+ document.addEventListener("visibilitychange",onVisibility);
+ window.addEventListener("pagehide",hide);
+ window.addEventListener("pageshow",resume);
+ timer=setInterval(()=>{if(!allowed()){stop();return;}if(visible()||announced)void sync();},25000);
+ sitePresenceController={actor,stop,refresh:()=>void sync()};
+ void sync();
+}
+
 function resetAccess() {
+  stopSitePresence();
   ++docsRevision;
   $("docs-list")?.replaceChildren();
   $("docs-form")?.reset();
@@ -333,6 +408,7 @@ function showLoggedInMenu(user, profile, permissions, mailboxes) {
   updateAdminNavigation();
   syncMemberAccess();
   syncSettingsAccess();
+  startSitePresence();
 }
 
 async function getMembershipProfile(user) {
@@ -854,8 +930,9 @@ function endLogin() {
   else $("google-login").hidden = false;
 }
 $("logout-button").addEventListener("click", async () => {
+  stopSitePresence();
   const {error} = await supabaseClient.auth.signOut();
-  if (error) { alert("Неуспешно излизане."); return; }
+  if (error) { startSitePresence(); alert("Неуспешно излизане."); return; }
   endLogin();
   location.replace("/");
 });
