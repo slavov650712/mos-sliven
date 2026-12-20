@@ -769,6 +769,7 @@ const shadow=root.attachShadow({mode:'closed'});
 shadow.innerHTML='<header><b>МОС <span>СЛИВЕН</span></b><small>Служебна поща</small><div id="identity"><strong id="account-name"></strong><div id="account"></div></div></header><main><nav></nav><section><output role="alert"></output><article></article></section></main>';
 const css=document.createElement('style');css.textContent="*{box-sizing:border-box}:host{display:block;color:#182c45;background:#edf2f6;font:15px/1.5 system-ui,-apple-system,sans-serif;border:1px solid #dfe7ed;border-radius:20px;overflow:hidden}header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#15324c;color:white;padding:18px 24px}header b{font-size:21px;letter-spacing:-.4px}header b span{color:#91dec2}header>small{color:#b4cadb;border-left:1px solid #617588;padding-left:14px}#identity{margin-left:auto;text-align:right;line-height:1.35}#account{font-size:12px;color:#c2d5e0;overflow-wrap:anywhere}main{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:start;gap:16px;padding:18px;min-height:60vh}nav{display:flex;flex-direction:column;gap:6px;min-width:0}nav:empty{display:none}nav:empty+section{grid-column:1/-1}section{min-width:0;background:#fff;border:1px solid #dce5eb;border-radius:14px;overflow:hidden;padding:24px;min-height:480px}button,input,textarea{font:inherit;border:1px solid #d8e2eb;padding:10px 12px;border-radius:9px;background:white;color:inherit}button{cursor:pointer;font-weight:600}button:hover{background:#e8f2f0;border-color:#a6c9bf}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #00876c;outline-offset:2px}.primary{background:#08775f;color:white;border-color:#08775f}.primary:hover{background:#06644e;color:white}nav>button{text-align:left;background:transparent;border-color:transparent;padding:12px 14px;min-height:44px}nav>button.primary{background:#08775f;color:white;margin-bottom:12px}nav>button.current{background:#d7eee6;color:#075b49;border-color:#c3dfd7}nav>button:hover{background:#e1e9ed}nav>button.primary:hover{background:#06644e}input,textarea{display:block;width:100%;margin:5px 0 16px}h2{font-size:23px;margin:0 0 18px;font-weight:700;letter-spacing:-.5px}output{color:#ad2935}output:not(:empty){display:block;margin-bottom:16px}.row{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}.letterlist{border-top:1px solid #e0e7eb;margin:12px -24px 18px}.letter{display:grid;grid-template-columns:38px minmax(130px,1.1fr) minmax(100px,1.8fr) auto;align-items:center;gap:12px;width:100%;text-align:left;margin:0;padding:14px 24px;border:0;border-bottom:1px solid #e3eaee;border-radius:0;background:#fff;min-height:68px}.letter:hover{background:#edf6f2;color:#182c45}.avatar{display:grid;place-items:center;background:#e1eee9;color:#176b57;border-radius:50%;width:36px;height:36px;font-weight:700;font-size:13px}.person{min-width:0}.person strong,.person small,.subject{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.person strong{font-size:14px}.person small,.date{font-size:12px;color:#607489;font-weight:400}.subject{font-size:14px;font-weight:600}.date{white-space:nowrap}.sender{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e1e8ed}.sender .person small{white-space:normal;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:24px 0;min-height:80px}textarea{min-height:210px}.mail-body{overflow-wrap:anywhere;line-height:1.6;margin:24px 0;min-height:80px}.mail-body a{color:#145ba3;text-decoration:underline}.mail-body table{max-width:100%;border-collapse:collapse}.mail-body td,.mail-body th{padding:5px;border:1px solid #dce5eb}button:disabled{opacity:.55}.usage{margin-top:16px;border:1px solid #dbe5e8;border-radius:12px;background:#fff;padding:14px;font-size:12px;color:#52687a}.usage strong{display:block;color:#15324c;font-size:14px;margin-bottom:6px}.usage p{margin:8px 0}.usage progress{display:block;width:100%;height:7px;accent-color:#08775f;margin:6px 0 8px}.usage small{display:block;color:#52687a;line-height:1.45;margin-top:8px}.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.toolbar input{flex:1;min-width:160px;margin:0;background:#f3f6f8}.pagers{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}label{font-weight:600} @media(max-width:850px){main{grid-template-columns:200px minmax(0,1fr);padding:12px;gap:12px}section{padding:16px}.letterlist{margin-left:-16px;margin-right:-16px}.letter{padding:12px 16px;grid-template-columns:34px minmax(0,1fr) auto;gap:8px}.letter .subject{grid-column:2/4;grid-row:2}.date{grid-column:3;grid-row:1}} @media(max-width:650px){header{padding:14px 16px}header>small{display:none}#identity{max-width:60%;font-size:13px}main{display:flex;flex-direction:column;padding:10px;min-height:0}section{width:100%;min-height:420px;order:1}nav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));order:0}nav>button.primary{grid-column:1/-1;margin:0}nav>button{padding:8px;font-size:13px}.usage{grid-column:1/-1;margin-top:4px} .usage progress{height:6px}.letter{grid-template-columns:34px minmax(0,1fr) auto}.date{font-size:10px}.subject{white-space:normal}.toolbar input{min-width:0;width:100%}}";shadow.append(css);
 css.textContent += ".letter-entry{border-bottom:1px solid #e3eaee;display:flex;flex-direction:column}.letter-entry .letter{border-bottom:0}.letter.unread{background:#e8f4f0;border-left:4px solid #078369}.letter-controls{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding:0 12px 8px}.letter-controls button{font-size:12px;padding:4px 9px;border-radius:6px}.danger{color:#a62334;border-color:#e4b7bd}.danger:hover{background:#fae3e5}.letter-controls button[aria-label]{font-size:16px;line-height:1;color:#946600}@media(max-width:650px){.letter-controls{justify-content:flex-start;padding-left:16px}}";
+css.textContent += ".bulk-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0;padding:10px 12px;border:1px solid #dce5eb;border-radius:10px;background:#f4f8fa}.bulk-tools button{font-size:12px;padding:7px 10px}.select-label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}.bulk-count{font-size:12px;color:#52687a;font-weight:600}.bulk-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.bulk-tools input[type=checkbox],.letter-select input[type=checkbox]{display:block;appearance:auto;width:18px;height:18px;margin:0;padding:0;accent-color:#08775f;cursor:pointer}.letter-entry{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:stretch}.letter-entry.selected{background:#e5f4ed}.letter-entry.selected .letter{background:#e5f4ed}.letter-select{grid-column:1;grid-row:1/3;display:flex;justify-content:center;align-items:center;min-height:44px;cursor:pointer}.letter-entry .letter{grid-column:2;grid-row:1}.letter-entry .letter-controls{grid-column:2;grid-row:2}.bulk-tools [hidden]{display:none!important}@media(max-width:650px){.letter-entry{grid-template-columns:34px minmax(0,1fr)}.bulk-actions{margin-left:0;width:100%}.letter-entry .letter-controls{padding-left:6px}.letter-entry .letter{padding-left:8px}.bulk-tools{padding:9px;gap:7px}}";
 const findNode=s=>shadow.querySelector(s), box=findNode('article'),nav=findNode('nav'),acct=findNode('#account'),out=findNode('output');
 let user='',epoch=0, contacts={}, usageBox=null; const folderButtons={};
 const names={inbox:'Входящи',sent:'Изпратени',draft:'Чернови',saved:'Запазени',archive:'Архив',trash:'Кошче'};
@@ -901,10 +902,51 @@ async function list(folder,page=0){
  const tools=el(box,'div');tools.className='toolbar';
  const search=el(tools,'input');search.type='search';search.placeholder='Търси в текущата страница';search.setAttribute('aria-label','Търси в текущата страница');
  btn(tools,'Обнови',()=>list(folder,page));
+ const total=!summary.error&&Number.isInteger(summary.data?.folders?.[folder])?summary.data.folders[folder]:null;
+ const selected=new Set();let allMode=false,busy=false,visible=[],checks=[];
+ const bulk=el(box,'div');bulk.className='bulk-tools';
+ const selectLabel=el(bulk,'label');selectLabel.className='select-label';
+ const selectPage=el(selectLabel,'input');selectPage.type='checkbox';selectPage.setAttribute('aria-label','Избери всички показани писма');
+ el(selectLabel,'span','Избери показаните');
+ const scope=btn(bulk,total===null?'Избери цялата папка':'Избери всички в папката ('+total+')',()=>{selected.clear();allMode=true;syncBulk()});
+ const counter=el(bulk,'span');counter.className='bulk-count';counter.setAttribute('aria-live','polite');
+ const actionsBar=el(bulk,'div');actionsBar.className='bulk-actions';
+ const clearSelection=btn(actionsBar,'Отмени избора',()=>{allMode=false;selected.clear();syncBulk()});
+ const moveButton=btn(actionsBar,folder==='trash'?'Възстанови избраните':'В кошчето',()=>applyBulk(folder==='trash'?'restore':'trash'));
+ const eraseButton=folder==='trash'?btn(actionsBar,'Изтрий завинаги',()=>applyBulk('delete'),'danger'):null;
  const area=el(box,'div');area.className='letterlist';
- function draw(){area.replaceChildren();const term=search.value.trim().toLocaleLowerCase('bg-BG');let count=0;
- for(const m of rows){const info=personInfo(m);if(term&&!(info.name+' '+info.address+' '+(m.title||'')).toLocaleLowerCase('bg-BG').includes(term))continue;count++;
+ function syncBulk(){
+  const count=allMode?total:selected.size;
+  counter.textContent='Избрани: '+count+(allMode?' · цялата папка':'');
+  selectPage.checked=visible.length>0&&visible.every(m=>allMode||selected.has(m.id));
+  selectPage.indeterminate=!allMode&&selected.size>0&&!selectPage.checked;
+  selectPage.disabled=busy||!visible.length;
+  scope.hidden=total===null||total===0||!!search.value.trim()||allMode;
+  scope.disabled=busy;clearSelection.disabled=busy||!count;moveButton.disabled=busy||!count;if(eraseButton)eraseButton.disabled=busy||!count;
+  for(const [check,entry,id] of checks){check.checked=allMode||selected.has(id);check.disabled=busy;entry.classList.toggle('selected',check.checked)}
+ }
+ selectPage.addEventListener('change',()=>{allMode=false;selected.clear();if(selectPage.checked)for(const m of visible)selected.add(m.id);syncBulk()});
+ async function applyBulk(op){
+  if(busy||n!==epoch||!root.isConnected||window.MOS_STATE.user?.id!==active)return;
+  const count=allMode?total:selected.size;if(!count)return;
+  if(op==='delete'&&!confirm('Да изтрия ли окончателно '+count+' писма и прикачените файлове? Действието не може да се отмени.'))return;
+  if(allMode&&op==='trash'&&!confirm('Да преместя ли всички '+count+' писма от папка „'+names[folder]+'“ в кошчето?'))return;
+  busy=true;syncBulk();
+  try{
+   const {data,error}=await supabaseClient.rpc('mos_post_bulk',{p_op:op,p_folder:folder,p_ids:allMode?[]:[...selected],p_all:allMode,p_expected:count,p_confirm:op==='delete'?'delete':null});
+   if(error)throw Error(error.message);
+   if(n===epoch&&root.isConnected){await list(folder,0);out.textContent=(op==='delete'?'Окончателно изтрити: ':op==='restore'?'Възстановени: ':'Преместени в кошчето: ')+data;}
+  }finally{busy=false;syncBulk()}
+ }
+ function draw(){
+ area.replaceChildren();checks=[];const term=search.value.trim().toLocaleLowerCase('bg-BG');
+ visible=rows.filter(m=>{const info=personInfo(m);return !term||(info.name+' '+info.address+' '+(m.title||'')).toLocaleLowerCase('bg-BG').includes(term)});
+ for(const m of visible){const info=personInfo(m);
  const entry=el(area,'div');entry.className='letter-entry';
+ const selector=el(entry,'label');selector.className='letter-select';
+ const check=el(selector,'input');check.type='checkbox';check.setAttribute('aria-label','Избери писмо: '+(m.title||'Без тема'));
+ checks.push([check,entry,m.id]);
+ check.addEventListener('change',()=>{if(allMode){allMode=false;selected.clear();for(const v of visible)selected.add(v.id)}if(check.checked)selected.add(m.id);else selected.delete(m.id);syncBulk()});
  const b=btn(entry,'',async()=>{const x=await request('read',{id:m.id});if(n===epoch)x.folder==='draft'?compose(x):show(x,folder,page)},'letter'+(m.unread&&['inbox','archive'].includes(m.folder)?' unread':''));
  if(m.starred)b.setAttribute('aria-label','Запазено писмо: '+(m.title||'Без тема'));
  avatar(b,info);
@@ -915,9 +957,10 @@ async function list(folder,page=0){
  if(m.folder==='trash'){btn(quick,'Възстанови',()=>mailAction('restore',m,folder,page));btn(quick,'Изтрий завинаги',()=>mailAction('delete',m,folder,page),'danger')}
  else {const star=btn(quick,m.starred?'★':'☆',()=>mailAction(m.starred?'unstar':'star',m,folder,page));star.title=m.starred?'Премахни от запазени':'Запази писмото';star.setAttribute('aria-label',star.title);if(['inbox','sent'].includes(m.folder))btn(quick,'Архив',()=>mailAction('archive',m,folder,page));btn(quick,'Кошче',()=>mailAction('trash',m,folder,page))}
  }
- if(!count){const empty=el(area,'p',term?'Няма съвпадения на тази страница.':'Няма писма на тази страница.');empty.style.padding='18px 24px'}
+ if(!visible.length){const empty=el(area,'p',term?'Няма съвпадения на тази страница.':'Няма писма на тази страница.');empty.style.padding='18px 24px'}
+ syncBulk();
  }
- search.addEventListener('input',draw);draw();
+ search.addEventListener('input',()=>{selected.clear();allMode=false;draw()});draw();
  const pages=el(box,'div');pages.className='pagers';
  if(page)btn(pages,'Предишни',()=>list(folder,page-1));
  if(rows.length===25)btn(pages,'Следващи',()=>list(folder,page+1));
