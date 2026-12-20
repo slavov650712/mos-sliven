@@ -288,7 +288,7 @@ function startSitePresence(){
  const roster=document.createElement("div");roster.className="mos-site-presence-list";
  const note=document.createElement("small");note.textContent="Показва се само текущият видим раздел на сайта или панела, отделно от служебната поща.";
  card.append(title,count,roster,note);panel.append(summary,card);
- const logout=$("logout-button");menu.insertBefore(panel,logout?.parentNode===menu?logout:null);
+ const profileCard=$("mos-profile-card"),logout=$("logout-button");menu.insertBefore(panel,profileCard?.parentNode===menu?profileCard:logout?.parentNode===menu?logout:null);
  let busy=false,queued=false,stopped=false,suspended=false,announced=false,timer=null,lastSignature="",lastSection="";
  const sectionElements=portal==="admin"?[...document.querySelectorAll("[data-admin-section]")]:[...document.querySelectorAll(".page-view[id^='page-']")];
  function currentSection(){
@@ -588,18 +588,33 @@ function showLoggedOutMenu() {
   syncSettingsAccess();
 }
 
+function mosRenderProfileCard(user,profile){
+ const menu=$("user-menu"),name=$("logged-user-name"),logout=$("logout-button");
+ if(!menu||!name||!logout)return;
+ const display=String(profile.full_name||user.user_metadata?.full_name||user.user_metadata?.name||user.email||"Потребител").trim()||"Потребител";
+ const role=({super_admin:"Главен админ",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член"})[roleKey(profile)]||"Член";
+ let card=$("mos-profile-card");
+ if(!card){
+  const style=document.createElement("style");style.id="mos-profile-card-style";style.textContent="#user-menu:not([hidden]){display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;max-width:100%}#mos-profile-card{display:inline-flex;align-items:center;gap:9px;padding:6px 8px;background:#f3f6f9;border:1px solid #e4e9ef;border-radius:20px;max-width:100%;min-width:0;color:#15324c;box-sizing:border-box}#mos-profile-avatar{height:36px;width:36px;flex:0 0 36px;display:grid;place-items:center;background:linear-gradient(145deg,#124263,#0b2f4d);color:white;border-radius:50%;font:700 12px/1 system-ui,sans-serif;letter-spacing:.3px}#mos-profile-text{min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;line-height:1.2}#mos-profile-card #logged-user-name{display:block;color:#17324b;font:700 13px/1.3 system-ui,sans-serif;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;padding:0}#mos-profile-role{display:block;color:#687b8f;font:500 11px/1.3 system-ui,sans-serif;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mos-profile-card #logout-button{color:#17324b;background:#e6ebf0;border:1px solid #dfe5ec;box-shadow:none;padding:7px 10px;font:700 12px/1.25 system-ui,sans-serif;border-radius:12px;min-height:32px;flex-shrink:0;margin:0;white-space:nowrap}#mos-profile-card #logout-button:hover{background:#dae4ee}#mos-profile-card #logout-button:focus-visible{outline:2px solid #2878c7;outline-offset:2px}@media(max-width:680px){#user-menu:not([hidden]){gap:6px;max-width:100%}#mos-profile-card{gap:6px;border-radius:14px;padding:5px 6px}#mos-profile-avatar{width:32px;height:32px;flex-basis:32px}#mos-profile-card #logged-user-name,#mos-profile-role{max-width:150px}}";
+  if(!$("mos-profile-card-style"))document.head.append(style);
+  card=document.createElement("div");card.id="mos-profile-card";
+  const avatar=document.createElement("span");avatar.id="mos-profile-avatar";avatar.setAttribute("aria-hidden","true");
+  const textBox=document.createElement("div");textBox.id="mos-profile-text";
+  const roleNode=document.createElement("small");roleNode.id="mos-profile-role";
+  textBox.append(name,roleNode);card.append(avatar,textBox,logout);menu.append(card);
+ }
+ const initials=display.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||"").join("").toLocaleUpperCase("bg-BG");
+ $("mos-profile-avatar").textContent=initials||"МОС";
+ name.textContent=display+" (Ти)";name.title=display+" (Ти)";
+ $("mos-profile-role").textContent=role;$("mos-profile-role").title=role;
+ const presence=$("mos-site-presence");if(presence&&presence.parentNode===menu)menu.insertBefore(presence,card);
+}
+
 function showLoggedInMenu(user, profile, permissions, mailboxes) {
   if ($("login-nav-link")) $("login-nav-link").hidden = true;
   if ($("user-menu")) $("user-menu").hidden = false;
 
-  if ($("logged-user-name")) {
-    $("logged-user-name").textContent =
-      profile.full_name ||
-      user.user_metadata?.full_name ||
-      user.user_metadata?.name ||
-      user.email ||
-      "Потребител";
-  }
+  mosRenderProfileCard(user,profile);
 
   window.MOS_ACCESS = {
     adminPanel: permissions.admin_panel_access === true,
@@ -733,7 +748,7 @@ async function mosLoadMailboxManager(){
  let card=document.getElementById('mos-mailbox-manager');
  if(!card){
   card=document.createElement('section');card.id='mos-mailbox-manager';
-  card.innerHTML='<style>#mos-mailbox-manager{margin:24px 0;padding:24px;background:#fff;border:1px solid #dfebed;border-radius:18px;color:#15324c}#mos-mailbox-manager h3{margin:0 0 8px}#mos-mailbox-manager .mm-create,#mos-mailbox-manager .mm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mos-mailbox-manager .mm-create{margin:16px 0}#mos-mailbox-manager input{min-width:120px;max-width:100%;padding:10px;border:1px solid #c8dce2;border-radius:8px}#mos-mailbox-manager button{padding:9px 13px;border:1px solid #c8dcdf;border-radius:8px;background:#eff7f5;color:#164c45;font:600 13px system-ui;cursor:pointer}#mos-mailbox-manager .mm-delete{color:#a62334;background:#fff4f4;border-color:#e4b7bd}#mos-mailbox-manager .mm-item{padding:14px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid #e1eaef}#mos-mailbox-manager .mm-info{min-width:0;overflow-wrap:anywhere}#mos-mailbox-manager .mm-info strong,#mos-mailbox-manager .mm-info small{display:block}#mos-mailbox-manager .mm-info small{color:#516a7b;margin-top:3px}#mos-mailbox-manager [role=status]{color:#145c49;margin:10px 0}</style><h3>Служебни пощенски кутии</h3><p>Създаване, показвано име, запазване и управление на служебни адреси. Името се използва и при изпращане към външни пощи.</p><div class="mm-create"><input aria-label="Име на служебен адрес" placeholder="ivan" autocomplete="off"><strong>@mossliven.com</strong><button type="button" class="mm-new">Създай адрес</button><button type="button" class="mm-refresh">Обнови</button></div><p role="status"></p><div class="mm-list"></div>';
+  card.innerHTML='<style>#mos-mailbox-manager{scroll-margin-top:100px;margin:24px 0;padding:24px;background:#fff;border:1px solid #dfebed;border-radius:18px;color:#15324c}#mos-mailbox-manager h3{margin:0 0 8px}#mos-mailbox-manager .mm-create,#mos-mailbox-manager .mm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mos-mailbox-manager .mm-create{margin:16px 0}#mos-mailbox-manager input{min-width:120px;max-width:100%;padding:10px;border:1px solid #c8dce2;border-radius:8px}#mos-mailbox-manager button{padding:9px 13px;border:1px solid #c8dcdf;border-radius:8px;background:#eff7f5;color:#164c45;font:600 13px system-ui;cursor:pointer}#mos-mailbox-manager .mm-delete{color:#a62334;background:#fff4f4;border-color:#e4b7bd}#mos-mailbox-manager .mm-item{padding:14px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid #e1eaef}#mos-mailbox-manager .mm-info{min-width:0;overflow-wrap:anywhere}#mos-mailbox-manager .mm-info strong,#mos-mailbox-manager .mm-info small{display:block}#mos-mailbox-manager .mm-info small{color:#516a7b;margin-top:3px}#mos-mailbox-manager [role=status]{color:#145c49;margin:10px 0}</style><h3>Служебни пощенски кутии</h3><p>Запази и спри кутия, възстанови я или изтрий окончателно адреса и писмата му.</p><div class="mm-create"><input aria-label="Име на служебен адрес" placeholder="ivan" autocomplete="off"><strong>@mossliven.com</strong><button type="button" class="mm-new">Създай адрес</button><button type="button" class="mm-refresh">Обнови</button></div><p role="status"></p><div class="mm-list"></div>';
   dashboard.append(card);
  }
  const notice=card.querySelector('[role=status]'),list=card.querySelector('.mm-list'),input=card.querySelector('input');
@@ -750,14 +765,15 @@ async function mosLoadMailboxManager(){
    sub.textContent=m.address+' · '+(m.enabled?'Активна':m.assigned?'Запазена · спряна':'Свободна')+(m.owner_name&&m.owner_name!==label.textContent?' · Профил: '+m.owner_name:'');info.append(label,sub);item.append(info,tools);list.append(item);
    button(tools,'Промени име',async()=>{const value=prompt('Показвано име за '+m.address+' (видимо и за външните получатели). Остави празно за автоматично име от профила.',m.display_name||m.owner_name||'');if(value===null)return;await rpc('rename',m.address,value.trim());await refresh();notice.textContent='Показваното име е записано за '+m.address+'.';});
    if(m.address==='admin@mossliven.com'){const protectedLabel=document.createElement('span');protectedLabel.textContent='Основна защитена кутия';tools.append(protectedLabel);continue}
-   if(m.enabled)button(tools,'Запази и спри',async()=>{if(!confirm('Да спрете ли '+m.address+'? Писмата се запазват, но кутията няма да приема или изпраща нови.'))return;await rpc('archive',m.address);await refresh();notice.textContent='Кутията е запазена и спряна.'});
-   else{if(m.assigned)button(tools,'Възстанови',async()=>{await rpc('restore',m.address);await refresh();notice.textContent='Кутията е възстановена.'});button(tools,'Изтрий завинаги',async()=>{const typed=prompt('Всички писма в тази кутия ще се изтрият необратимо. За потвърждение въведи '+m.address);if(typed!==m.address){notice.textContent='Изтриването е отменено.';return}await rpc('delete',m.address,typed);await refresh();notice.textContent='Кутията е изтрита.'},'mm-delete')}
+   if(m.enabled)button(tools,'Запази и спри',async()=>{if(!confirm('Да запазя ли '+m.address+' и да спра новите писма? Всички съществуващи писма и името ще останат.'))return;await rpc('archive',m.address);await refresh();notice.textContent='Кутията е запазена и спряна.'});
+   else if(m.assigned)button(tools,'Възстанови',async()=>{if(!confirm('Да възстановя ли активната поща '+m.address+'?'))return;await rpc('restore',m.address);await refresh();notice.textContent='Кутията е възстановена.'});
+   button(tools,'Изтрий завинаги',async()=>{const typed=prompt('Окончателно изтриване на '+m.address+' и всички писма и запазени контакти в нея. Потребителският профил не се изтрива. За потвърждение въведи точния адрес: '+m.address);if(typed!==m.address){notice.textContent='Изтриването е отменено.';return}await rpc('delete',m.address,typed);await refresh();notice.textContent='Кутията е изтрита.'},'mm-delete');
   }
  }
  const create=card.querySelector('.mm-new'),reload=card.querySelector('.mm-refresh');
  create.onclick=()=>handle(create,async()=>{const address=mosStaffAddress(input.value);await rpc('create',address);input.value='';await refresh();notice.textContent=address+' е създаден. Свържи с член в „Членове и права“. '});
  reload.onclick=()=>handle(reload,refresh);
- try{await refresh()}catch(e){notice.textContent=e.message}
+ try{await refresh();if(location.hash==='#mos-mailbox-manager'&&!card.dataset.scrolled){card.dataset.scrolled='1';requestAnimationFrame(()=>card.scrollIntoView({block:'start'}));}}catch(e){notice.textContent=e.message}
 }
 
 async function renderMail(){
@@ -798,6 +814,7 @@ function start(t){epoch++;box.replaceChildren();out.textContent='';el(box,'h2',t
    await request('create',{address});
    alert('Адресът е създаден. Избери го в „Членове и права“.');
   });
+  if(isSuperAdmin())btn(nav,'Управление на кутии',()=>{const link=document.createElement('a');link.href='/?portal=admin#mos-mailbox-manager';link.target='_blank';link.rel='noopener';link.click()});
   usageBox=el(nav,'aside');usageBox.className='usage';usageBox.textContent='Зареждам лимитите…';
   setupMailPresence(x.address);
   await list('inbox');
