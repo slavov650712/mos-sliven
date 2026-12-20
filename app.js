@@ -150,6 +150,7 @@ function syncMemberAccess() {
   window.MOS_STATE.members=[];
   $("permission-user-select")?.replaceChildren();
   $("selected-member-details")?.replaceChildren();
+  clearAdminProfileView();
   $("permissions-status")?.replaceChildren();
   $("end-membership")?.remove();
   if($("member-role")) loadMemberPermissions("");
@@ -1266,6 +1267,117 @@ async function loadMembers() {
 }
 
 const roleNames = {super_admin:"Супер администратор",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член – без административни права"};
+// Read-only administrator directory; the database independently checks both allowed roles.
+let adminProfileRevision=0;
+function clearAdminProfileView(){
+  ++adminProfileRevision;
+  const panel=$("admin-profile-view");
+  if(panel)panel.open=false;
+  $("admin-profile-select")?.replaceChildren();
+  $("admin-profile-result")?.replaceChildren();
+}
+function adminProfileDate(value){
+  if(!value)return "Няма данни";
+  const dt=new Date(value);
+  return Number.isNaN(dt.getTime()) ? "Няма данни" : dt.toLocaleString("bg-BG",{timeZone:"Europe/Sofia"});
+}
+function adminProfileStatus(value){
+  return ({approved:"Одобрен",pending:"Чака одобрение",rejected:"Отхвърлен",removed:"Премахнат",disabled:"Деактивиран"})[value] || value || "Няма данни";
+}
+function adminProfileSection(parent,title,entries){
+  const group=mediaNode("section");
+  group.style.cssText="margin:14px 0;padding:16px;border:1px solid #dce5ed;border-radius:12px;background:#fff";
+  group.append(mediaNode("h3",title));
+  const grid=mediaNode("dl");
+  grid.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px 20px;margin:12px 0 0";
+  for(const [key,value] of entries){
+    const item=mediaNode("div");
+    item.style.cssText="min-width:0;overflow-wrap:anywhere";
+    const term=mediaNode("dt",key);
+    term.style.cssText="font-size:13px;font-weight:600;color:#526577";
+    const val=mediaNode("dd",value===true?"Да":value===false?"Не":value==null||value===""?"Няма данни":String(value));
+    val.style.cssText="margin:3px 0 0;color:#102747;white-space:pre-wrap";
+    item.append(term,val);grid.append(item);
+  }
+  group.append(grid);parent.append(group);
+}
+function drawAdminProfile(data){
+  const result=$("admin-profile-result");
+  result.replaceChildren();
+  const p=data.profile||{},a=data.account||{},m=data.member,u=data.permissions;
+  adminProfileSection(result,"Профил",[
+    ["Име",p.full_name],["Имейл за вход",a.email],["Роля",roleNames[roleKey(p)]||p.role],["Статус",adminProfileStatus(p.status)],
+    ["Идентификатор на потребителя",p.id],["Дата на профила",adminProfileDate(p.created_at)],["Телефон за вход",a.phone],
+    ["Регистрация на акаунта",adminProfileDate(a.created_at)],["Последно влизане",adminProfileDate(a.last_sign_in_at)],
+    ["Потвърден имейл на",adminProfileDate(a.email_confirmed_at)],["Потвърден телефон на",adminProfileDate(a.phone_confirmed_at)],
+    ["Метод на вход",a.provider==="google"?"Google":a.provider],["Профилна снимка (адрес)",a.avatar_url]
+  ]);
+  if(m){
+    adminProfileSection(result,"Данни за екипа",[
+      ["Длъжност",m.position],["Телефон",m.phone],["Биография",m.bio],["Снимка (адрес)",m.avatar_url],
+      ["Видим на публичния сайт",m.is_visible_on_website],["Ред на показване",m.display_order],["Последна промяна",adminProfileDate(m.updated_at)]
+    ]);
+  }else result.append(mediaNode("p","Няма допълнителни данни за екипа."));
+  const boxes=Array.isArray(data.mailboxes)?data.mailboxes:[];
+  adminProfileSection(result,"Служебни адреси",boxes.length?boxes.map(b=>[b.address,(b.enabled?"Активен":"Деактивиран")+" · Създаден: "+adminProfileDate(b.made)]):[["Служебна поща","Няма присвоен адрес"]]);
+  const labels=["Административен панел","Служебна поща","Новини","Събития","Инициативи","Галерия","Екип","Документи","Регистрации","Управление на членове","Известия","Дневник на действията"];
+  if(u){
+    adminProfileSection(result,"Записани индивидуални права",PERMISSION_KEYS.map((key,i)=>[labels[i]||key,u[key]===true]).concat([["Създадени",adminProfileDate(u.created_at)],["Последна промяна",adminProfileDate(u.updated_at)]]));
+  }else result.append(mediaNode("p","Няма отделно записани индивидуални права."));
+  if(p.role==="super_admin")result.append(mediaNode("p","Супер администраторът има системни права по роля, независимо от индивидуалния запис."));
+  result.append(mediaNode("p","Преглед само за четене. Промяна на роли и разрешения се извършва отделно според йерархията."));
+}
+async function loadAdminProfileList(){
+  const panel=$("admin-profile-view"),picker=$("admin-profile-select"),result=$("admin-profile-result");
+  if(!panel?.open||!canAssignRoles())return;
+  const actor=window.MOS_STATE.user.id,ticket=++adminProfileRevision;
+  const prev=picker.value;
+  picker.replaceChildren(new Option("Зареждане…",""));picker.disabled=true;result.replaceChildren();
+  try{
+    const {data,error}=await supabaseClient.from("profiles").select("id,full_name,role,admin_unit,status").order("full_name",{ascending:true});
+    if(ticket!==adminProfileRevision||!panel.open||!canAssignRoles()||window.MOS_STATE.user?.id!==actor)return;
+    if(error)throw error;
+    picker.replaceChildren(new Option("Избери потребител",""));
+    for(const person of data||[])picker.add(new Option((person.full_name||"Без име")+" — "+(roleNames[roleKey(person)]||person.role)+" · "+adminProfileStatus(person.status),person.id));
+    picker.disabled=false;
+    if(prev&&Array.from(picker.options).some(o=>o.value===prev)){picker.value=prev;await loadAdminProfileDetails(prev);}
+  }catch(err){
+    if(ticket===adminProfileRevision&&panel.open&&canAssignRoles())result.textContent="Списъкът не можа да се зареди. Опитай отново.";
+  }
+}
+async function loadAdminProfileDetails(target){
+  const panel=$("admin-profile-view"),result=$("admin-profile-result"),picker=$("admin-profile-select");
+  const ticket=++adminProfileRevision;
+  result.replaceChildren();
+  if(!target||!panel?.open||!canAssignRoles())return;
+  const actor=window.MOS_STATE.user.id;
+  result.textContent="Зареждане на профила…";
+  try{
+    const {data,error}=await supabaseClient.rpc("mos_admin_profile_details",{target});
+    if(ticket!==adminProfileRevision||!panel.open||!canAssignRoles()||window.MOS_STATE.user?.id!==actor||picker.value!==target)return;
+    if(error||!data)throw error||Error("Missing profile");
+    drawAdminProfile(data);
+  }catch(err){
+    if(ticket===adminProfileRevision&&panel.open&&canAssignRoles()&&window.MOS_STATE.user?.id===actor)result.textContent="Данните не могат да бъдат заредени.";
+  }
+}
+function setupAdminProfileView(){
+  const anchor=$("selected-member-details");
+  if(!anchor||$("admin-profile-view"))return;
+  const panel=mediaNode("details");panel.id="admin-profile-view";panel.className="admin-note";
+  const summary=mediaNode("summary","Данни на всички потребители");
+  summary.style.cssText="cursor:pointer;font-weight:700;color:#102747;font-size:17px";
+  panel.append(summary,mediaNode("p","Преглед на регистрирани, чакащи и неактивни профили, включително администратори. Само за четене."));
+  const controls=mediaNode("div");controls.style.cssText="display:flex;flex-wrap:wrap;gap:8px;align-items:end";
+  const label=mediaNode("label","Потребител");label.style.cssText="display:grid;gap:5px;flex:1;min-width:min(100%,240px);font-weight:600";
+  const picker=mediaNode("select");picker.id="admin-profile-select";picker.style.cssText="width:100%;padding:10px;border:1px solid #cbd6e1;border-radius:8px;background:white;color:#102747";
+  label.append(picker);controls.append(label,mediaButton("Обнови",loadAdminProfileList));
+  const result=mediaNode("div");result.id="admin-profile-result";result.setAttribute("role","status");
+  panel.append(controls,result);anchor.after(panel);
+  panel.addEventListener("toggle",()=>{if(panel.open)loadAdminProfileList();else{++adminProfileRevision;picker.replaceChildren();result.replaceChildren();}});
+  picker.addEventListener("change",()=>loadAdminProfileDetails(picker.value));
+}
+
 function roleKey(person) {
   return person.role === "admin" ? person.admin_unit : person.role;
 }
@@ -2329,6 +2441,7 @@ syncSettingsAccess();
 setupPortals();
 if (portal === "admin") {
   setupRoles();
+  setupAdminProfileView();
   syncMemberAccess();
   setupMedia();
   setupInitiatives();
