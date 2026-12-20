@@ -217,6 +217,7 @@ document.addEventListener("click", event => {
 }, true);
 
 function hasPermission(name) {
+  if(portal==="editor"){const page=restrictedEditorPage();return !!page&&restrictedEditorAllowed()&&MOS_PAGE_EDITORS[page].permission===name;}
   if(name==="can_view_registrations" && !canOpenSettings()) return false;
   return isSuperAdmin() ||
     window.MOS_ACCESS.permissions?.[name] === true;
@@ -358,13 +359,68 @@ const MOS_PAGE_EDITORS={
  team:{view:"екип",label:"Екип",admin:"team",permission:"can_manage_team"},
  gallery:{view:"галерия",label:"Галерия",admin:"gallery",permission:"can_manage_gallery"}
 };
+let sectionEditorGrants={};
+let restrictedTeamPeople=[];
+const PUBLIC_SECTION_PERMISSIONS=new Set(["can_manage_news","can_manage_events","can_manage_initiatives","can_manage_gallery","can_manage_team"]);
+function restrictedEditorPage(){
+ const key=new URLSearchParams(location.search).get("section");
+ return key&&Object.hasOwn(MOS_PAGE_EDITORS,key)&&MOS_PAGE_EDITORS[key].permission?key:null;
+}
+function restrictedEditorAllowed(){const page=restrictedEditorPage();return portal==="editor"&&!!page&&canEditPublicPage(page);}
+function renderRestrictedEditor(){
+ const page=restrictedEditorPage(),c=page&&MOS_PAGE_EDITORS[page];
+ if(!c||!restrictedEditorAllowed()){showPortalGate("Нямаш разрешение за редактиране на този раздел.");return;}
+ const shell=document.getElementById("page-админ-панел");
+ if(!shell)return;
+ $("admin-panel-nav-link").hidden=true;
+ $("staff-mail-nav-link").hidden=true;
+ const heading=shell.querySelector(".admin-heading");
+ heading.querySelector(".eyebrow").textContent="РЕДАКТИРАНЕ НА САЙТА";
+ heading.querySelector("h1").textContent=c.label;
+ heading.querySelector("p:last-child").textContent="Достъпът е ограничен до този раздел, без административен панел.";
+ const sidebar=shell.querySelector(".admin-sidebar");if(sidebar)sidebar.hidden=true;
+ const layout=shell.querySelector(".admin-layout");if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
+ for(const b of shell.querySelectorAll("[data-admin-tab]")){b.hidden=true;b.disabled=true;}
+ for(const section of shell.querySelectorAll("[data-admin-section]")){
+  const allowed=section.dataset.adminSection===c.admin;
+  section.hidden=!allowed;section.inert=!allowed;
+ }
+ switchScreen("админ-панел");
+}
+async function loadRestrictedEditor(){
+ if(!restrictedEditorAllowed())return;
+ switch(restrictedEditorPage()){
+  case "news":return loadAdminNews();
+  case "events":return loadAdminEvents();
+  case "initiatives":return loadInitiatives(true);
+  case "gallery":return loadGallery(true);
+  case "team":return loadTeamAdmin();
+ }
+}
+document.addEventListener("click",event=>{
+ if(portal==="editor"&&event.target.closest("[data-admin-tab]")){event.preventDefault();event.stopImmediatePropagation();}
+},true);
+async function loadRestrictedTeam(){
+ if(!restrictedEditorAllowed()||restrictedEditorPage()!=="team")return;
+ const actor=window.MOS_STATE.user?.id,team=$("team-user-select"),list=$("admin-team-list");
+ const {data,error}=await supabaseClient.rpc("mos_section_team_people");
+ if(window.MOS_STATE.user?.id!==actor||!restrictedEditorAllowed())return;
+ if(error){if(list)list.textContent="Екипът не се зареди.";return;}
+ restrictedTeamPeople=Array.isArray(data)?data:[];
+ if(team){const old=team.value;team.replaceChildren(new Option("Избери член",""));
+ for(const p of restrictedTeamPeople)team.add(new Option((p.full_name||"Без име")+" – "+roleNames[roleKey(p)],p.id));
+ if(restrictedTeamPeople.some(p=>p.id===old))team.value=old;
+ }
+ if(list){list.replaceChildren();for(const p of restrictedTeamPeople){const row=document.createElement("p");row.textContent=(p.full_name||"Без име")+" · "+(p.position||"Член")+" – "+(p.is_visible_on_website?"Показва се":"Скрит");list.append(row);}}
+}
+
 const MOS_SECTION_HEADINGS=[["eyebrow","Надзаглавие",".section-heading .eyebrow"],["heading","Заглавие",".section-heading h2"]];
 function editorFields(page){return MOS_PAGE_EDITORS[page]?.fields||MOS_SECTION_HEADINGS;}
 function canEditPublicPage(page){
  const c=MOS_PAGE_EDITORS[page],p=window.MOS_STATE.profile,u=window.MOS_STATE.user;
- if(!c||!u?.id||p?.id!==u.id||p.status!=="approved"||window.MOS_ACCESS.adminPanel!==true)return false;
+ if(!c||!u?.id||p?.id!==u.id||p.status!=="approved")return false;
  if(isSuperAdmin())return true;
- return !!c.permission&&p.role==="admin"&&["mos","youth"].includes(p.admin_unit)&&hasPermission(c.permission);
+ return !!c.permission&&sectionEditorGrants[page]===true;
 }
 function getEditorElement(page,field){return document.getElementById("page-"+MOS_PAGE_EDITORS[page].view)?.querySelector(field[2]);}
 function readEditorField(page,field){
@@ -421,7 +477,7 @@ async function openPublicPageEditor(page,note){
  const title=document.createElement("h2");title.id="mos-editor-heading";title.textContent="Редактирай: "+c.label;
  const help=document.createElement("p");help.textContent="Промените се публикуват на сайта след запазване.";
  const toolbar=document.createElement("div");toolbar.className="mos-editor-toolbar";
- const adminLink=document.createElement("a");adminLink.className="mos-editor-link";adminLink.href="/?portal=admin&edit_section="+encodeURIComponent(c.admin);adminLink.target="_blank";adminLink.rel="noopener noreferrer";adminLink.textContent=c.permission?"Управлявай съдържанието ↗":(page==="contacts"?"Имейл и социални мрежи ↗":"Настройки и лого ↗");
+ const adminLink=document.createElement("a");adminLink.className="mos-editor-link";adminLink.href=c.permission?"/?portal=editor&section="+encodeURIComponent(page):"/?portal=admin&edit_section="+encodeURIComponent(c.admin);adminLink.target="_blank";adminLink.rel="noopener noreferrer";adminLink.textContent=c.permission?"Управлявай съдържанието ↗":(page==="contacts"?"Имейл и социални мрежи ↗":"Настройки и лого ↗");
  const close=document.createElement("button");close.type="button";close.textContent="Затвори";close.onclick=()=>dialog.close();
  toolbar.append(adminLink,close);
  const form=document.createElement("form");form.className="mos-editor-form";
@@ -477,6 +533,7 @@ function openRequestedAdminEditor(){
 }
 
 function resetAccess() {
+  sectionEditorGrants={};restrictedTeamPeople=[];
   clearPublicEditButtons();
   stopSitePresence();
   removeVisitorStatistics();
@@ -600,9 +657,9 @@ if(location.origin==="https://www.mossliven.com" && !location.hash.includes("=")
   location.replace(MOS_CONFIG.siteUrl+"/"+location.search+location.hash);
 }
 const portalParam = new URLSearchParams(location.search).get("portal");
-const portal = ["admin","mail","google"].includes(portalParam) ? portalParam : "site";
+const portal = ["admin","mail","google","editor"].includes(portalParam) ? portalParam : "site";
 const portalHref = name => name === "site" ? "/" : "/?portal=" + name;
-const privateTab = portal === "admin" || portal === "mail";
+const privateTab = portal === "admin" || portal === "mail" || portal === "editor";
 const returnKey = "mos-google-tab";
 function takeGoogleReturn() {
   try {
@@ -635,6 +692,7 @@ function showPortalGate(message, login = false) {
 }
 function renderPortal() {
   if (!privateTab) return;
+  if(portal==="editor"){renderRestrictedEditor();return;}
   const admin = portal === "admin";
   const allowed = admin ? window.MOS_ACCESS.adminPanel : window.MOS_ACCESS.staffMail;
   $("admin-panel-nav-link").hidden = admin || !window.MOS_ACCESS.adminPanel;
@@ -959,7 +1017,7 @@ function setupPortals() {
   separateLink(brand,"site");
   header.querySelector(".navigation").hidden = true;
   $("login-nav-link").hidden = true;
-  document.title = ({admin:"Панел",mail:"Имейл",google:"Вход с Google"})[portal] + " | МОС – Сливен";
+  document.title = ({admin:"Панел",mail:"Имейл",google:"Вход с Google",editor:"Редактор на раздел"})[portal] + " | МОС – Сливен";
   if (portal === "admin") {
     mail.textContent = "Имейл";
     mail.title = "Отвори служебната поща в нов раздел";
@@ -997,9 +1055,11 @@ async function handleAuthenticatedUser(user) {
     if (revision !== authRevision) return;
     $("membership-request")?.remove();
     const permissions = await getUserPermissions(profile);
+    const grants=await supabaseClient.rpc("mos_editor_grants");
     const mailAccess=await supabaseClient.rpc("mos_post_api",{op:"me"});
     permissions.staff_mail_access=!!mailAccess.data?.address;
     if (revision !== authRevision) return;
+    sectionEditorGrants=grants.error?{}:(grants.data||{});
     showLoggedInMenu(user,profile,permissions,[]);
   } catch (error) {
     if (revision !== authRevision) return;
@@ -1020,6 +1080,7 @@ async function handleAuthenticatedUser(user) {
   }
   if (privateTab) {
     renderPortal();
+    if(portal==="editor"){if(restrictedEditorAllowed()){await refreshCredits();if(revision===authRevision)await loadRestrictedEditor();}return;}
     if (portal === "mail") {
       if (window.MOS_ACCESS.staffMail) await renderMail();
       return;
@@ -1684,6 +1745,7 @@ function allowedRank(key) {
     levels[key] < roleLevel(window.MOS_STATE.profile);
 }
 function canAssignRoles() {
+  if(portal==="editor")return false;
   const {profile,user} = window.MOS_STATE;
   return !!user?.id && user.id===profile?.id && profile.status==="approved" &&
     (isSuperAdmin() || (profile.role==="admin" && profile.admin_unit==="youth" && window.MOS_ACCESS.adminPanel));
@@ -1745,8 +1807,9 @@ function renderRights() {
     const box=permissionBox(key);
     if(!box)continue;
     const blocked=key==="can_view_registrations" && picker.value!=="youth";
-    box.checked=!blocked && admin && (key==="can_manage_members" ? picker.value==="youth" : baseline[key]===true);
-    box.disabled=blocked || !editable || !admin || key==="can_manage_members";
+    const sectionRight=PUBLIC_SECTION_PERMISSIONS.has(key);
+    box.checked=!blocked && (admin||sectionRight) && (key==="can_manage_members" ? picker.value==="youth" : baseline[key]===true);
+    box.disabled=blocked || !editable || (!admin&&!sectionRight) || key==="can_manage_members";
   }
   const mailFlag=$("perm-staff-mail");
   if(mailFlag){
@@ -1757,7 +1820,7 @@ function renderRights() {
   $("save-member-permissions").disabled=!editable;
   $("role-help").textContent=!editable ? (picker.value ? "Този профил е защитен." : "Избери одобрен член.") :
     admin ? "Само Супер администратор и Админ Младежки дом имат достъп до настройките и управлението на роли. Админ МОС няма достъп до регистрации. За качване и избор на файлове отметни съответния раздел. Достъпът до поща се задава отделно." :
-    "Членът може да има служебна поща без административни права.";
+    "Членът може да има служебна поща и изрично разрешени публични раздели, без административен панел или управление на профили.";
 }
 async function loadMemberPermissions(userId) {
   const ticket=++permissionRevision;
@@ -1822,13 +1885,13 @@ function setupRoles(){
     const chosen=picker.value;
     if(save.disabled || !editablePerson(person) || person.id!==readyMember || !allowedRank(chosen))return;
     const rights={};
-    for(const key of PERMISSION_KEYS)rights[key]=chosen!=="member" && permissionBox(key)?.checked===true;
+    for(const key of PERMISSION_KEYS)rights[key]=(chosen!=="member"||PUBLIC_SECTION_PERMISSIONS.has(key)) && permissionBox(key)?.checked===true;
     const mail=$("perm-staff-mail").checked,address=$("post-address")?.value||"";
     if(isSuperAdmin()&&(postReady!==person.id||(mail&&!address))){
       showMessage($("permissions-status"),"Избери служебен адрес.");return;
     }
     const mailText=isSuperAdmin()?(mail?" Служебна поща: "+address+".":" Без достъп до пощата."):"";
-    const summary=chosen==="member" ? "Административният достъп ще бъде изключен." :
+    const summary=chosen==="member" ? "Административният панел остава изключен; членът може да редактира само изрично отметнатите публични раздели." :
       rights.admin_panel_access ? (chosen==="youth" ? "Ще управлява настройките и правата на Админ МОС и Член." : "Няма да има достъп до „Регистрации“, „Настройки“ и „Членове и права“.") :
       "Достъпът до панела остава изключен.";
     if(!confirm((person.full_name||person.id)+" → "+roleNames[chosen]+". "+summary+mailText+" Да запазя ли?"))return;
@@ -1967,6 +2030,7 @@ async function updateMemberStatus(userId, status) {
 ===================================================== */
 
 async function loadTeamAdmin() {
+  if(portal==="editor")return loadRestrictedTeam();
   if (!hasPermission("can_manage_team") && !hasPermission("can_manage_members")) return;
 
   const {data:active, error:memberError} = await supabaseClient.from("profiles").select("id, full_name, role, admin_unit").eq("status","approved");
@@ -2013,11 +2077,7 @@ if ($("team-user-select")) {
     const userId = event.target.value;
     if (!userId) return;
 
-    const { data } = await supabaseClient
-      .from("mos_member_details")
-      .select("*")
-      .eq("user_id", userId)
-      .maybeSingle();
+    const data=portal==="editor"?restrictedTeamPeople.find(p=>p.id===userId):(await supabaseClient.from("mos_member_details").select("*").eq("user_id",userId).maybeSingle()).data;
 
     if ($("team-user-select").value !== userId) return;
     $("team-position").value = data?.position || "";
@@ -2055,9 +2115,7 @@ if ($("admin-member-details-form")) {
       is_visible_on_website: $("team-visible").checked
     };
 
-    const { error } = await supabaseClient
-      .from("mos_member_details")
-      .upsert(record, { onConflict: "user_id" });
+    const { error } = portal==="editor"?await supabaseClient.rpc("mos_section_save_team",{p_target:record.user_id,p_position:record.position,p_avatar:record.avatar_url,p_bio:record.bio,p_order:record.display_order,p_visible:record.is_visible_on_website}):await supabaseClient.from("mos_member_details").upsert(record,{onConflict:"user_id"});
 
     if (error) {
       showMessage($("team-admin-status"), error.message);
@@ -2435,7 +2493,7 @@ async function loadVisitorStatistics(){
 }
 
 async function loadDashboard() {
-  if (!window.MOS_ACCESS.adminPanel) return;
+  if (portal!=="admin" || !window.MOS_ACCESS.adminPanel) return;
 
   const tasks = [loadVisitorStatistics()];
 
@@ -2525,6 +2583,7 @@ const formats = {
 };
 const folders = {news:"Новини",events:"Събития",gallery:"Галерия",team:"Екип",branding:"Лого и иконка",initiatives:"Инициативи"};
 function canMedia(folder) {
+  if(portal==="editor")return restrictedEditorAllowed()&&restrictedEditorPage()===folder;
   if (folder === "branding") return canOpenSettings();
   const p = window.MOS_STATE.profile;
   return !!(window.MOS_ACCESS.adminPanel && p?.status === "approved" &&
@@ -2589,7 +2648,7 @@ function chooseMedia(folder, imagesOnly, add) {
     }
     grid.textContent="Зареждане…";
     try{
-      const {data,error}=await supabaseClient.rpc("mos_file_index",{area:path,page_start:offset});
+      const {data,error}=await supabaseClient.rpc(portal==="editor"?"mos_section_file_index":"mos_file_index",{area:path,page_start:offset});
       if(error)throw error;
       if(n!==current||!d.open||!canMedia(folder)||!canMedia(path))return;
       grid.replaceChildren();
@@ -2850,6 +2909,12 @@ function setupDocs(){
 }
 syncSettingsAccess();
 setupPortals();
+if(portal==="editor"){
+  setupMedia();setupInitiatives();
+  $("team-phone")?.closest("label")?.setAttribute("hidden","");
+  $("team-admin-status")?.after(Object.assign(mediaNode("div"),{id:"admin-team-list",className:"admin-list"}));
+  $("admin-event-form")?.addEventListener("reset",()=>{delete $("event-date").dataset.original;delete $("event-end-date").dataset.original;});
+}
 if (portal === "admin") {
   setupRoles();
   setupAdminProfileView();
