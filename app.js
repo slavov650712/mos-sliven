@@ -359,6 +359,17 @@ const MOS_PAGE_EDITORS={
  team:{view:"екип",label:"Екип",admin:"team",permission:"can_manage_team"},
  gallery:{view:"галерия",label:"Галерия",admin:"gallery",permission:"can_manage_gallery"}
 };
+const MOS_CREATE_LABELS={news:"Създай новина",events:"Създай събитие",initiatives:"Създай инициатива",gallery:"Създай албум",team:"Добави в екипа"};
+const MOS_CREATE_TITLES={news:"Нова новина",events:"Ново събитие",initiatives:"Нова инициатива",gallery:"Нов албум",team:"Добавяне в екипа"};
+function makeSectionCreateLink(page){
+ if(!Object.hasOwn(MOS_CREATE_LABELS,page)||!canEditPublicPage(page))return null;
+ const link=document.createElement("a");
+ link.className="mos-public-edit-btn mos-public-create-btn";
+ link.href="/?portal=editor&section="+encodeURIComponent(page)+"&mode=create";
+ link.target="_blank";link.rel="noopener noreferrer";
+ link.textContent="＋ "+MOS_CREATE_LABELS[page];link.setAttribute("aria-label",MOS_CREATE_LABELS[page]);
+ return link;
+}
 let sectionEditorGrants={};
 let restrictedTeamPeople=[];
 const PUBLIC_SECTION_PERMISSIONS=new Set(["can_manage_news","can_manage_events","can_manage_initiatives","can_manage_gallery","can_manage_team"]);
@@ -376,8 +387,9 @@ function renderRestrictedEditor(){
  $("staff-mail-nav-link").hidden=true;
  const heading=shell.querySelector(".admin-heading");
  heading.querySelector(".eyebrow").textContent="РЕДАКТИРАНЕ НА САЙТА";
- heading.querySelector("h1").textContent=c.label;
- heading.querySelector("p:last-child").textContent="Достъпът е ограничен до този раздел, без административен панел.";
+ const creating=new URLSearchParams(location.search).get("mode")==="create"&&Object.hasOwn(MOS_CREATE_TITLES,page);
+ heading.querySelector("h1").textContent=creating?MOS_CREATE_TITLES[page]:c.label;
+ heading.querySelector("p:last-child").textContent=creating?(page==="team"?"Избери вече одобрен член и добави публичните му данни в екипа.":"Попълни формата, добави файлове при нужда и запази."):"Достъпът е ограничен до този раздел, без административен панел.";
  const sidebar=shell.querySelector(".admin-sidebar");if(sidebar)sidebar.hidden=true;
  const layout=shell.querySelector(".admin-layout");if(layout)layout.style.gridTemplateColumns="minmax(0,1fr)";
  for(const b of shell.querySelectorAll("[data-admin-tab]")){b.hidden=true;b.disabled=true;}
@@ -451,7 +463,7 @@ function clearPublicEditButtons(){document.querySelectorAll(".mos-public-edit-ba
 function ensurePublicEditStyles(){
  if(document.getElementById("mos-public-editor-style"))return;
  const style=document.createElement("style");style.id="mos-public-editor-style";
- style.textContent=".mos-public-edit-bar{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px clamp(16px,5vw,72px) 0;margin:0 auto;width:100%;max-width:1450px;box-sizing:border-box}.mos-public-edit-btn{display:inline-flex;align-items:center;gap:7px;min-height:38px;border:1px solid #c8dce9;border-radius:10px;background:#f0f7ff;color:#185789;font:600 13px/1.3 system-ui,sans-serif;padding:9px 14px;cursor:pointer}.mos-public-edit-btn:hover{background:#dcecff}.mos-public-edit-btn:focus-visible,#mos-public-editor button:focus-visible,#mos-public-editor a:focus-visible,#mos-public-editor input:focus-visible,#mos-public-editor textarea:focus-visible{outline:2px solid #2878c7;outline-offset:2px}.mos-public-edit-note{font:13px system-ui,sans-serif;color:#167147}#mos-public-editor{box-sizing:border-box;width:min(680px,95vw);max-height:88vh;overflow:auto;border:1px solid #dce5ed;border-radius:18px;padding:24px;color:#102747;background:#fff;box-shadow:0 20px 70px #10274755;font:14px/1.5 system-ui,sans-serif}#mos-public-editor::backdrop{background:#10274777}#mos-public-editor h2{margin:0 0 8px;font-size:23px}#mos-public-editor p{margin:8px 0;color:#52687a}#mos-public-editor .mos-editor-toolbar{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:12px 0 16px}#mos-public-editor .mos-editor-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:12px 0}#mos-public-editor .mos-editor-field{display:flex;flex-direction:column;gap:5px;font-weight:600;min-width:0}#mos-public-editor .mos-editor-field.long{grid-column:1/-1}#mos-public-editor input,#mos-public-editor textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #d5e0e9;border-radius:9px;font:inherit;color:#102747;background:#fff}#mos-public-editor textarea{resize:vertical;min-height:90px}#mos-public-editor .mos-editor-actions{display:flex;justify-content:flex-end;gap:9px;grid-column:1/-1;flex-wrap:wrap;margin-top:8px}#mos-public-editor button,#mos-public-editor a.mos-editor-link{border:1px solid #c8dce9;border-radius:9px;padding:10px 14px;background:#eef5fc;color:#185789;font:600 14px/1.4 system-ui,sans-serif;cursor:pointer;text-decoration:none}#mos-public-editor button[type=submit]{background:#145ba3;color:#fff;border-color:#145ba3}#mos-public-editor button:disabled{opacity:.55;cursor:default}#mos-public-editor .mos-editor-status{grid-column:1/-1;font-size:13px;overflow-wrap:anywhere}@media(max-width:600px){#mos-public-editor{padding:16px}#mos-public-editor .mos-editor-form{grid-template-columns:1fr}.mos-public-edit-bar{padding:9px 14px 0}}";
+ style.textContent=".mos-public-edit-bar{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;padding:12px clamp(16px,5vw,72px) 0;margin:0 auto;width:100%;max-width:1450px;box-sizing:border-box}.mos-public-edit-btn{display:inline-flex;align-items:center;gap:7px;min-height:38px;border:1px solid #c8dce9;border-radius:10px;background:#f0f7ff;color:#185789;font:600 13px/1.3 system-ui,sans-serif;padding:9px 14px;cursor:pointer}.mos-public-edit-btn:hover{background:#dcecff}.mos-public-create-btn{background:#185789;color:#fff;border-color:#185789;text-decoration:none}.mos-public-create-btn:hover{background:#10436f;color:#fff}.mos-public-edit-btn:focus-visible,#mos-public-editor button:focus-visible,#mos-public-editor a:focus-visible,#mos-public-editor input:focus-visible,#mos-public-editor textarea:focus-visible{outline:2px solid #2878c7;outline-offset:2px}.mos-public-edit-note{font:13px system-ui,sans-serif;color:#167147}#mos-public-editor{box-sizing:border-box;width:min(680px,95vw);max-height:88vh;overflow:auto;border:1px solid #dce5ed;border-radius:18px;padding:24px;color:#102747;background:#fff;box-shadow:0 20px 70px #10274755;font:14px/1.5 system-ui,sans-serif}#mos-public-editor::backdrop{background:#10274777}#mos-public-editor h2{margin:0 0 8px;font-size:23px}#mos-public-editor p{margin:8px 0;color:#52687a}#mos-public-editor .mos-editor-toolbar{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:12px 0 16px}#mos-public-editor .mos-editor-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:12px 0}#mos-public-editor .mos-editor-field{display:flex;flex-direction:column;gap:5px;font-weight:600;min-width:0}#mos-public-editor .mos-editor-field.long{grid-column:1/-1}#mos-public-editor input,#mos-public-editor textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #d5e0e9;border-radius:9px;font:inherit;color:#102747;background:#fff}#mos-public-editor textarea{resize:vertical;min-height:90px}#mos-public-editor .mos-editor-actions{display:flex;justify-content:flex-end;gap:9px;grid-column:1/-1;flex-wrap:wrap;margin-top:8px}#mos-public-editor button,#mos-public-editor a.mos-editor-link{border:1px solid #c8dce9;border-radius:9px;padding:10px 14px;background:#eef5fc;color:#185789;font:600 14px/1.4 system-ui,sans-serif;cursor:pointer;text-decoration:none}#mos-public-editor button[type=submit]{background:#145ba3;color:#fff;border-color:#145ba3}#mos-public-editor button:disabled{opacity:.55;cursor:default}#mos-public-editor .mos-editor-status{grid-column:1/-1;font-size:13px;overflow-wrap:anywhere}@media(max-width:600px){#mos-public-editor{padding:16px}#mos-public-editor .mos-editor-form{grid-template-columns:1fr}.mos-public-edit-bar{padding:9px 14px 0}}";
  document.head.append(style);
 }
 function syncPublicEditButtons(){
@@ -466,7 +478,9 @@ function syncPublicEditButtons(){
   const button=document.createElement("button");button.type="button";button.className="mos-public-edit-btn";button.textContent="✎ Редактирай";
   button.setAttribute("aria-label","Редактирай: "+c.label);
   button.onclick=()=>void openPublicPageEditor(page,note);
-  bar.append(note,button);root.prepend(bar);
+  bar.append(note,button);
+  const createLink=makeSectionCreateLink(page);if(createLink)bar.append(createLink);
+  root.prepend(bar);
  }
 }
 async function openPublicPageEditor(page,note){
@@ -479,7 +493,9 @@ async function openPublicPageEditor(page,note){
  const toolbar=document.createElement("div");toolbar.className="mos-editor-toolbar";
  const adminLink=document.createElement("a");adminLink.className="mos-editor-link";adminLink.href=c.permission?"/?portal=editor&section="+encodeURIComponent(page):"/?portal=admin&edit_section="+encodeURIComponent(c.admin);adminLink.target="_blank";adminLink.rel="noopener noreferrer";adminLink.textContent=c.permission?"Управлявай съдържанието ↗":(page==="contacts"?"Имейл и социални мрежи ↗":"Настройки и лого ↗");
  const close=document.createElement("button");close.type="button";close.textContent="Затвори";close.onclick=()=>dialog.close();
- toolbar.append(adminLink,close);
+ toolbar.append(adminLink);
+ const createLink=makeSectionCreateLink(page);if(createLink)toolbar.append(createLink);
+ toolbar.append(close);
  const form=document.createElement("form");form.className="mos-editor-form";
  const status=document.createElement("p");status.className="mos-editor-status";status.setAttribute("role","status");status.textContent="Зареждане…";
  form.append(status);dialog.append(title,help,toolbar,form);document.body.append(dialog);
