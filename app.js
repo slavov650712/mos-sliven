@@ -285,10 +285,17 @@ function startSitePresence(){
  const title=document.createElement("strong");title.textContent="Активност в сайта";
  const count=document.createElement("small");
  const roster=document.createElement("div");roster.className="mos-site-presence-list";
- const note=document.createElement("small");note.textContent="Отчита се отворен и видим сайт или панел, отделно от служебната поща.";
+ const note=document.createElement("small");note.textContent="Показва се само текущият видим раздел на сайта или панела, отделно от служебната поща.";
  card.append(title,count,roster,note);panel.append(summary,card);
  const logout=$("logout-button");menu.insertBefore(panel,logout?.parentNode===menu?logout:null);
- let busy=false,queued=false,stopped=false,suspended=false,announced=false,timer=null,lastSignature="";
+ let busy=false,queued=false,stopped=false,suspended=false,announced=false,timer=null,lastSignature="",lastSection="";
+ const sectionElements=portal==="admin"?[...document.querySelectorAll("[data-admin-section]")]:[...document.querySelectorAll(".page-view[id^='page-']")];
+ function currentSection(){
+  const active=sectionElements.find(e=>!e.hidden&&e.getClientRects().length>0);
+  return portal==="admin"?"admin:"+(active?.dataset.adminSection||"dashboard"):"site:"+(active?.id.slice(5)||"начало");
+ }
+ function sectionChanged(){if(visible()&&currentSection()!==lastSection)void sync();}
+ const sectionObserver=new MutationObserver(sectionChanged);
  const allowed=()=>window.MOS_STATE.user?.id===actor&&window.MOS_STATE.profile?.id===actor&&window.MOS_STATE.profile?.status==="approved";
  const visible=()=>!stopped&&!suspended&&allowed()&&document.visibilityState==="visible";
  function conceal(){panel.hidden=true;panel.style.display="none";panel.open=false;roster.replaceChildren();lastSignature="";}
@@ -306,7 +313,7 @@ function startSitePresence(){
    const item=document.createElement("div");item.className="mos-site-presence-person";
    const dot=document.createElement("span");dot.className="mos-site-presence-dot"+(person.online===true?" online":"");dot.setAttribute("aria-hidden","true");
    const text=document.createElement("div");const name=document.createElement("b");name.textContent=(person.name||"Потребител")+(person.self===true?" (Ти)":"");
-   const status=document.createElement("small");status.textContent=person.online===true?"На линия":"Извън линия";status.className=person.online===true?"online":"";
+   const status=document.createElement("small");status.textContent=person.online===true?["На линия",person.role_label,person.section].filter(Boolean).join(" · "):"Извън линия";status.className=person.online===true?"online":"";
    text.append(name,status);item.append(dot,text);roster.append(item);
   }
  }
@@ -316,7 +323,8 @@ function startSitePresence(){
   if(!on&&!announced)return;
   busy=true;if(on)announced=true;
   try{
-   const {data,error}=await supabaseClient.rpc("mos_site_presence",{p_session:sessionId,p_active:on});
+   const section=on?currentSection():null;lastSection=section||"";
+   const {data,error}=await supabaseClient.rpc("mos_site_presence_section",{p_session:sessionId,p_active:on,p_section:section});
    if(!on){announced=!!error;return;}
    if(!visible()){queued=true;return;}
    if(error)conceal();else draw(data);
@@ -326,7 +334,9 @@ function startSitePresence(){
  function onVisibility(){if(!visible())conceal();void sync();}
  function hide(){suspended=true;conceal();void sync();}
  function resume(){suspended=false;void sync();}
- function stop(){if(stopped)return;stopped=true;clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",resume);panel.remove();void sync();}
+ function stop(){if(stopped)return;stopped=true;clearInterval(timer);sectionObserver.disconnect();window.removeEventListener("hashchange",sectionChanged);document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",resume);panel.remove();void sync();}
+ for(const el of sectionElements)sectionObserver.observe(el,{attributes:true,attributeFilter:["hidden","class","style"]});
+ window.addEventListener("hashchange",sectionChanged);
  document.addEventListener("visibilitychange",onVisibility);
  window.addEventListener("pagehide",hide);
  window.addEventListener("pageshow",resume);
