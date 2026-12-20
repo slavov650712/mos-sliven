@@ -462,8 +462,73 @@ function start(t){epoch++;box.replaceChildren();out.textContent='';el(box,'h2',t
    alert('Адресът е създаден. Избери го в „Членове и права“.');
   });
   usageBox=el(nav,'aside');usageBox.className='usage';usageBox.textContent='Зареждам лимитите…';
+  setupMailPresence(x.address);
   await list('inbox');
  }catch(e){out.textContent=e.message}
+function setupMailPresence(address){
+ const panel=el(nav,'aside');panel.className='mail-presence';
+ const head=el(panel,'div');head.className='presence-head';
+ el(head,'strong','Служебни контакти');
+ const count=el(head,'small','Зареждане…');count.setAttribute('role','status');
+ const roster=el(panel,'div');roster.className='presence-roster';
+ const note=el(panel,'small','Статусът се отчита само при отворена и видима служебна поща.');
+ note.className='presence-note';
+ css.textContent += ".mail-presence{background:#fff;border:1px solid #dbe5e8;border-radius:12px;padding:12px;margin-top:8px;color:#15324c;min-width:0}.presence-head{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}.presence-head strong{font-size:14px}.presence-head small,.presence-note{font-size:11px;color:#52687a}.presence-roster{max-height:300px;overflow:auto;display:grid;gap:4px}.presence-person{display:grid;grid-template-columns:9px minmax(0,1fr);gap:8px;padding:8px 3px;border-top:1px solid #edf2f6;align-items:start}.presence-dot{width:9px;height:9px;border-radius:50%;background:#a7b3bd;margin-top:5px}.presence-dot.online{background:#1b9b66;box-shadow:0 0 0 3px #dff3ea}.presence-label{min-width:0;overflow-wrap:anywhere;line-height:1.35}.presence-label strong{display:block;font-size:12px}.presence-label small{display:block;font-size:11px;color:#617486;overflow-wrap:anywhere}.presence-label .presence-state{font-size:11px;font-weight:600;margin-top:2px;color:#617486}.presence-label .presence-state.online{color:#08775f}.presence-note{display:block;margin-top:8px;line-height:1.4}@media(max-width:650px){.mail-presence{grid-column:1/-1;width:100%;margin-top:4px}.presence-roster{max-height:180px}}";
+ let sessionId;
+ try{sessionId=crypto.randomUUID()}catch{count.textContent='Статусът не се поддържа на това устройство.';return}
+ let busy=false,queued=false,stopped=false,suspended=false,announced=false,timer=null;
+ const allowed=()=>root.isConnected&&window.MOS_STATE.user?.id===active&&window.MOS_ACCESS.staffMail;
+ const visible=()=>!stopped&&!suspended&&allowed()&&document.visibilityState==='visible'&&!document.querySelector('[data-view="служебна-поща"]')?.hidden;
+ function draw(items){
+  roster.replaceChildren();
+  const rows=Array.isArray(items)?items.slice():[];
+  rows.sort((a,b)=>Number(b.online===true)-Number(a.online===true)||String(a.name).localeCompare(String(b.name),'bg'));
+  const online=rows.filter(x=>x.online===true).length;
+  count.textContent=online+' на линия от '+rows.length;
+  for(const person of rows){
+   const entry=el(roster,'div');entry.className='presence-person';
+   const dot=el(entry,'span');dot.className='presence-dot'+(person.online===true?' online':'');dot.setAttribute('aria-hidden','true');
+   const label=el(entry,'div');label.className='presence-label';
+   el(label,'strong',(person.name||person.address||'Потребител')+(person.address===address?' (Ти)':''));
+   el(label,'small',person.address||'');
+   const status=el(label,'span',person.online===true?'На линия':'Извън линия');status.className='presence-state'+(person.online===true?' online':'');
+  }
+  if(!rows.length)el(roster,'small','Няма активни служебни адреси.');
+ }
+ function unavailable(){count.textContent='Статусът временно не е достъпен.';roster.replaceChildren();}
+ async function sync(){
+  if(busy){queued=true;return}
+  const on=visible();
+  if(!on&&!announced)return;
+  busy=true;
+  if(on)announced=true;
+  try{
+   const {data,error}=await supabaseClient.rpc('mos_mail_presence',{p_session:sessionId,p_address:address,p_active:on});
+   if(!on){announced=!!error;return}
+   if(!visible()){queued=true;return}
+   if(error||!Array.isArray(data))unavailable();else draw(data);
+  }catch{if(on&&visible())unavailable();}
+  finally{busy=false;if(queued){queued=false;void sync();}}
+ }
+ function dispose(){
+  if(stopped)return;
+  stopped=true;clearInterval(timer);observer.disconnect();
+  document.removeEventListener('visibilitychange',sync);
+  window.removeEventListener('pagehide',hide);
+  window.removeEventListener('pageshow',resume);
+  void sync();
+ }
+ function hide(){suspended=true;void sync();}
+ function resume(){suspended=false;void sync();}
+ const observer=new MutationObserver(()=>{if(!root.isConnected)dispose();});
+ observer.observe(container,{childList:true});
+ document.addEventListener('visibilitychange',sync);
+ window.addEventListener('pagehide',hide);
+ window.addEventListener('pageshow',resume);
+ timer=setInterval(()=>{if(!allowed())dispose();else if(visible()||announced)void sync();},25000);
+ void sync();
+}
+
 function personInfo(m){
  const raw=String(m.peer||'').trim(), match=raw.match(/^(.*?)\s*<([^<>]+)>\s*$/);
  const address=match?match[2].trim():raw;
