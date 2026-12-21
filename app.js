@@ -565,6 +565,7 @@ function resetAccess() {
   stopSitePresence();
   removeVisitorStatistics();
   document.getElementById('mos-mailbox-manager')?.remove();
+  document.getElementById('mos-admin-delegation')?.remove();
   ++docsRevision;
   $("docs-list")?.replaceChildren();
   $("docs-form")?.reset();
@@ -916,6 +917,37 @@ async function mosLoadMailboxManager(){
  try{await refresh();if(location.hash==='#mos-mailbox-manager'&&!card.dataset.scrolled){card.dataset.scrolled='1';document.querySelector('[data-admin-tab="members"]')?.click();requestAnimationFrame(()=>card.scrollIntoView({block:'start'}));}}catch(e){notice.textContent=e.message}
 }
 
+async function mosAdminDelegate(op,args={}){
+ const {data,error}=await supabaseClient.rpc('mos_admin_mail_delegate',{p_op:op,...args});
+ if(error)throw Error(error.message);return data;
+}
+async function loadAdminDelegationCard(){
+ if(portal!=='admin'||!isSuperAdmin())return;
+ const dash=document.querySelector('[data-admin-section="dashboard"]');if(!dash)return;
+ const actor=window.MOS_STATE.user?.id;
+ let card=document.getElementById('mos-admin-delegation');
+ if(!card){
+  card=document.createElement('section');card.id='mos-admin-delegation';card.style.cssText='margin:18px 0;padding:24px;border:1px solid #dce8f1;border-radius:20px;background:#fff;color:#102747;box-shadow:0 10px 24px #1027470a;overflow:hidden';
+  card.innerHTML='<style>#mos-admin-delegation .mad-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:16px;background:linear-gradient(120deg,#15324c,#11685c);color:white;border-radius:14px}#mos-admin-delegation h3,#mos-admin-delegation p{margin:0}#mos-admin-delegation .mad-header p{margin-top:7px;color:#dcf4ef;font-size:13px}#mos-admin-delegation .mad-row{padding:14px 0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(140px,1fr) auto;gap:12px;align-items:center;border-bottom:1px solid #e6edf2}#mos-admin-delegation .mad-name{font-weight:750;overflow-wrap:anywhere}#mos-admin-delegation .mad-name small{display:block;color:#567083;font-weight:400;margin-top:3px}#mos-admin-delegation select,#mos-admin-delegation button{padding:11px 12px;border:1px solid #cddce5;border-radius:10px;font:600 14px system-ui;color:#102747;background:#f5f9fc;min-width:0}#mos-admin-delegation button{cursor:pointer;background:#08775f;color:white;border:0}#mos-admin-delegation button:disabled{opacity:.5;cursor:default}#mos-admin-delegation [role=status]{margin:12px 0;color:#315d62}@media(max-width:650px){#mos-admin-delegation{padding:14px!important}#mos-admin-delegation .mad-row{grid-template-columns:1fr auto}#mos-admin-delegation .mad-name{grid-column:1/-1}#mos-admin-delegation select{font-size:16px}}</style><div class="mad-header"><div><h3>Споделен достъп до главната поща</h3><p>admin@mossliven.com · Управлява се само от Супер администратор</p></div><strong>Защитена кутия</strong></div><p style="font-size:14px;line-height:1.55;margin-top:14px">Избери на кого да разрешиш четене и по желание изпращане. Делегираните профили не могат да изтриват, архивират или променят писмата.</p><p role="status">Зареждане…</p><div class="mad-list"></div>';
+  dash.prepend(card);
+ }
+ const notice=card.querySelector('[role=status]'),list=card.querySelector('.mad-list');
+ const valid=()=>card.isConnected&&isSuperAdmin()&&window.MOS_STATE.user?.id===actor;
+ const labels={none:'Без достъп',read:'Само четене',send:'Четене и изпращане'};
+ const roles={member:'Член',mos:'Админ МОС',youth:'Админ Младежки дом'};
+ try{const people=await mosAdminDelegate('manage');if(!valid())return;list.replaceChildren();let allowed=0;
+ for(const p of people){
+  if(p.mode!=='none')allowed++;
+  const row=mediaNode('div');row.className='mad-row';const info=mediaNode('div',p.name||'Без име');info.className='mad-name';info.append(mediaNode('small',roles[p.role]||p.role));const select=mediaNode('select');select.setAttribute('aria-label','Достъп за '+(p.name||'профил'));for(const [v,t] of Object.entries(labels))select.add(new Option(t,v));select.value=p.mode;
+  const save=mediaNode('button','Запази');save.type='button';save.disabled=true;
+  select.onchange=()=>{save.disabled=select.value===p.mode};
+  save.onclick=async()=>{if(!valid())return;const mode=select.value;if(!confirm('Промяна за '+(p.name||'профил')+': '+labels[mode]+' до admin@mossliven.com. '+(mode==='send'?'Този профил ще може да изпраща от името на главната кутия.':mode==='read'?'Този профил ще може да чете кореспонденцията в главната кутия.':'Достъпът до главната кутия ще бъде отнет.')))return;save.disabled=select.disabled=true;notice.textContent='Запазване…';try{await mosAdminDelegate('set',{p_target:p.id,p_mode:mode});await loadAdminDelegationCard();}catch(e){notice.textContent=e.message;save.disabled=false;select.disabled=false;}};
+  row.append(info,select,save);list.append(row);
+ }
+ notice.textContent=allowed+' от '+people.length+' профила имат делегиран достъп.';if(!people.length)list.textContent='Няма други одобрени профили.';
+ }catch(e){if(valid())notice.textContent='Достъпът не се зареди: '+e.message;}
+}
+
 async function renderMail(preferredAddress=null){
  const container=$("staff-mailbox-list");
  const active=window.MOS_STATE.user?.id;
@@ -925,11 +957,12 @@ async function renderMail(preferredAddress=null){
 const shadow=root.attachShadow({mode:'closed'});
 shadow.innerHTML='<header><b>МОС <span>СЛИВЕН</span></b><small>Служебна поща</small><div id="identity"><strong id="account-name"></strong><div id="account"></div></div></header><main><nav></nav><section><output role="alert"></output><article></article></section></main>';
 const css=document.createElement('style');css.textContent="*{box-sizing:border-box}:host{display:block;color:#182c45;background:#edf2f6;font:15px/1.5 system-ui,-apple-system,sans-serif;border:1px solid #dfe7ed;border-radius:20px;overflow:hidden}header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#15324c;color:white;padding:18px 24px}header b{font-size:21px;letter-spacing:-.4px}header b span{color:#91dec2}header>small{color:#b4cadb;border-left:1px solid #617588;padding-left:14px}#identity{margin-left:auto;text-align:right;line-height:1.35}#account{font-size:12px;color:#c2d5e0;overflow-wrap:anywhere}main{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:start;gap:16px;padding:18px;min-height:60vh}nav{display:flex;flex-direction:column;gap:6px;min-width:0}nav:empty{display:none}nav:empty+section{grid-column:1/-1}section{min-width:0;background:#fff;border:1px solid #dce5eb;border-radius:14px;overflow:hidden;padding:24px;min-height:480px}button,input,textarea{font:inherit;border:1px solid #d8e2eb;padding:10px 12px;border-radius:9px;background:white;color:inherit}button{cursor:pointer;font-weight:600}button:hover{background:#e8f2f0;border-color:#a6c9bf}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #00876c;outline-offset:2px}.primary{background:#08775f;color:white;border-color:#08775f}.primary:hover{background:#06644e;color:white}nav>button{text-align:left;background:transparent;border-color:transparent;padding:12px 14px;min-height:44px}nav>button.primary{background:#08775f;color:white;margin-bottom:12px}nav>button.current{background:#d7eee6;color:#075b49;border-color:#c3dfd7}nav>button:hover{background:#e1e9ed}nav>button.primary:hover{background:#06644e}input,textarea{display:block;width:100%;margin:5px 0 16px}h2{font-size:23px;margin:0 0 18px;font-weight:700;letter-spacing:-.5px}output{color:#ad2935}output:not(:empty){display:block;margin-bottom:16px}.row{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}.letterlist{border-top:1px solid #e0e7eb;margin:12px -24px 18px}.letter{display:grid;grid-template-columns:38px minmax(130px,1.1fr) minmax(100px,1.8fr) auto;align-items:center;gap:12px;width:100%;text-align:left;margin:0;padding:14px 24px;border:0;border-bottom:1px solid #e3eaee;border-radius:0;background:#fff;min-height:68px}.letter:hover{background:#edf6f2;color:#182c45}.avatar{display:grid;place-items:center;background:#e1eee9;color:#176b57;border-radius:50%;width:36px;height:36px;font-weight:700;font-size:13px}.person{min-width:0}.person strong,.person small,.subject{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.person strong{font-size:14px}.person small,.date{font-size:12px;color:#607489;font-weight:400}.subject{font-size:14px;font-weight:600}.date{white-space:nowrap}.sender{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e1e8ed}.sender .person small{white-space:normal;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:24px 0;min-height:80px}textarea{min-height:210px}.mail-body{overflow-wrap:anywhere;line-height:1.6;margin:24px 0;min-height:80px}.mail-body a{color:#145ba3;text-decoration:underline}.mail-body table{max-width:100%;border-collapse:collapse}.mail-body td,.mail-body th{padding:5px;border:1px solid #dce5eb}button:disabled{opacity:.55}.usage{margin-top:16px;border:1px solid #dbe5e8;border-radius:12px;background:#fff;padding:14px;font-size:12px;color:#52687a}.usage strong{display:block;color:#15324c;font-size:14px;margin-bottom:6px}.usage p{margin:8px 0}.usage progress{display:block;width:100%;height:7px;accent-color:#08775f;margin:6px 0 8px}.usage small{display:block;color:#52687a;line-height:1.45;margin-top:8px}.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.toolbar input{flex:1;min-width:160px;margin:0;background:#f3f6f8}.pagers{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}label{font-weight:600} @media(max-width:850px){main{grid-template-columns:200px minmax(0,1fr);padding:12px;gap:12px}section{padding:16px}.letterlist{margin-left:-16px;margin-right:-16px}.letter{padding:12px 16px;grid-template-columns:34px minmax(0,1fr) auto;gap:8px}.letter .subject{grid-column:2/4;grid-row:2}.date{grid-column:3;grid-row:1}} @media(max-width:650px){header{padding:14px 16px}header>small{display:none}#identity{max-width:60%;font-size:13px}main{display:flex;flex-direction:column;padding:10px;min-height:0}section{width:100%;min-height:420px;order:1}nav{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));order:0}nav>button.primary{grid-column:1/-1;margin:0}nav>button{padding:8px;font-size:13px}.usage{grid-column:1/-1;margin-top:4px} .usage progress{height:6px}.letter{grid-template-columns:34px minmax(0,1fr) auto}.date{font-size:10px}.subject{white-space:normal}.toolbar input{min-width:0;width:100%}}";shadow.append(css);
-css.textContent += ".letter-entry{border-bottom:1px solid #e3eaee;display:flex;flex-direction:column}.letter-entry .letter{border-bottom:0}.letter.unread{background:#e8f4f0;border-left:4px solid #078369}.letter-controls{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding:0 12px 8px}.letter-controls button{font-size:12px;padding:4px 9px;border-radius:6px}.danger{color:#a62334;border-color:#e4b7bd}.danger:hover{background:#fae3e5}.letter-controls button[aria-label]{font-size:16px;line-height:1;color:#946600}@media(max-width:650px){.letter-controls{justify-content:flex-start;padding-left:16px}}";
+css.textContent += 'header{background:linear-gradient(115deg,#15324c,#0d6258);box-shadow:0 5px 16px #15324c20}main{background:#f0f5f8}section{box-shadow:0 6px 20px #15324c0e}nav>button{transition:background .15s,box-shadow .15s}nav>button.primary{box-shadow:0 4px 10px #08775f28}nav>button.current{box-shadow:inset 4px 0 #08775f}.letter{transition:background .15s}.letter:hover{background:#edf6f2}.usage{box-shadow:0 3px 12px #15324c0b}';
+ css.textContent += ".letter-entry{border-bottom:1px solid #e3eaee;display:flex;flex-direction:column}.letter-entry .letter{border-bottom:0}.letter.unread{background:#e8f4f0;border-left:4px solid #078369}.letter-controls{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding:0 12px 8px}.letter-controls button{font-size:12px;padding:4px 9px;border-radius:6px}.danger{color:#a62334;border-color:#e4b7bd}.danger:hover{background:#fae3e5}.letter-controls button[aria-label]{font-size:16px;line-height:1;color:#946600}@media(max-width:650px){.letter-controls{justify-content:flex-start;padding-left:16px}}";
 css.textContent += ".bulk-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0;padding:10px 12px;border:1px solid #dce5eb;border-radius:10px;background:#f4f8fa}.bulk-tools button{font-size:12px;padding:7px 10px}.select-label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}.bulk-count{font-size:12px;color:#52687a;font-weight:600}.bulk-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.bulk-tools input[type=checkbox],.letter-select input[type=checkbox]{display:block;appearance:auto;width:18px;height:18px;margin:0;padding:0;accent-color:#08775f;cursor:pointer}.letter-entry{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:stretch}.letter-entry.selected{background:#e5f4ed}.letter-entry.selected .letter{background:#e5f4ed}.letter-select{grid-column:1;grid-row:1/3;display:flex;justify-content:center;align-items:center;min-height:44px;cursor:pointer}.letter-entry .letter{grid-column:2;grid-row:1}.letter-entry .letter-controls{grid-column:2;grid-row:2}.bulk-tools [hidden]{display:none!important}@media(max-width:650px){.letter-entry{grid-template-columns:34px minmax(0,1fr)}.bulk-actions{margin-left:0;width:100%}.letter-entry .letter-controls{padding-left:6px}.letter-entry .letter{padding-left:8px}.bulk-tools{padding:9px;gap:7px}}";
 css.textContent += "@media(max-width:650px){:host{border-radius:12px}header{padding:12px;gap:8px}header b{font-size:18px}#identity{max-width:100%;margin-left:0;text-align:left;width:100%}#account-name{overflow-wrap:anywhere}main{padding:7px;gap:9px}section{padding:12px;min-height:280px}.letterlist{margin-left:-12px;margin-right:-12px}.letter{padding:10px 9px}.letter-controls button,.bulk-tools button{min-height:36px}nav>button{min-height:44px}.row button{min-height:42px}.toolbar input,input,textarea{font-size:16px}.mail-body{overflow-x:auto}.mail-body img{max-width:100%;height:auto}.usage{padding:10px}h2{font-size:20px;overflow-wrap:anywhere}}";
 const findNode=s=>shadow.querySelector(s), box=findNode('article'),nav=findNode('nav'),acct=findNode('#account'),out=findNode('output');
-let user='',epoch=0, contacts={}, avatars={}, usageBox=null,chosenBox='',busyActions=0; const folderButtons={};
+let user='',epoch=0, contacts={}, avatars={}, usageBox=null,chosenBox='',busyActions=0,delegated=false,delegateSend=false; const folderButtons={};
 const names={inbox:'Входящи',sent:'Изпратени',draft:'Чернови',saved:'Запазени',archive:'Архив',trash:'Кошче'};
 function el(parent,tag,text=''){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
 function btn(p,t,fn,cls=''){const b=el(p,'button',t);b.type='button';b.className=cls;b.onclick=async()=>{b.disabled=true;busyActions++;out.textContent='';try{await fn()}catch(err){out.textContent=err.message}finally{busyActions--;b.disabled=false}};return b}
@@ -938,19 +971,21 @@ function start(t){epoch++;box.replaceChildren();out.textContent='';el(box,'h2',t
 
  async function request(op,data={}){
   if(window.MOS_STATE.user?.id!==active||!root.isConnected)throw Error('Отвори пощата отново.');
+  if(delegated){if(op==='list')return mosAdminDelegate('list',{p_folder:data.folder,p_page:data.page||0});if(op==='read')return mosAdminDelegate('read',{p_id:data.id});throw Error('Нямаш право да променяш писмата в главната кутия.');}
   const result=await supabaseClient.rpc('mos_post_api',{op,args:chosenBox?{...data,box:chosenBox}:data});
   if(result.error)throw Error(result.error.message);
   return result.data;
  }
  try{
-  const x=await request('me');
+  const x=await request('me').catch(()=>({}));
   const available=Array.isArray(x.boxes)?x.boxes:(x.address?[{address:x.address,name:x.address}]:[]);
+  const delegatedBox=await mosAdminDelegate('info').catch(()=>null);if(delegatedBox&&!available.some(b=>b.address===delegatedBox.address))available.push(delegatedBox);
   if(!available.length)throw Error('Няма активна кутия.');
   const chosen=available.find(b=>b.address===preferredAddress)||available[0];
-  chosenBox=chosen.address;acct.textContent=chosenBox;findNode('#account-name').textContent=chosen.name||'Моят профил';
+  chosenBox=chosen.address;delegated=chosen.delegated===true;delegateSend=delegated&&chosen.can_send===true;if(delegated){delete names.draft;delete names.trash;root.dataset.delegated='true';const accessTimer=setInterval(async()=>{if(!root.isConnected){clearInterval(accessTimer);return;}const fresh=await mosAdminDelegate('info').catch(()=>null);if(!fresh||fresh.can_send!==delegateSend){clearInterval(accessTimer);void renderMail();}},15000);}acct.textContent=chosenBox;findNode('#account-name').textContent=chosen.name||'Моят профил';
   const whoAvatar=el(findNode('#identity'),'span');whoAvatar.className='avatar';whoAvatar.style.cssText='display:inline-grid;place-items:center;overflow:hidden;width:38px;height:38px;margin-top:6px;border-radius:50%;background:#f0f5f8;color:#102747';whoAvatar.setAttribute('data-mos-own-mail-avatar','');mosAvatarPaint(whoAvatar,mosOwnAvatar.id===window.MOS_STATE.user?.id?mosOwnAvatar.src:null,mosInitials(window.MOS_STATE.profile?.full_name));void refreshMosOwnAvatar().then(()=>{if(whoAvatar.isConnected)mosAvatarPaint(whoAvatar,mosOwnAvatar.src,mosInitials(window.MOS_STATE.profile?.full_name));});
   const avatarTimer=setInterval(async()=>{if(!root.isConnected||window.MOS_STATE.user?.id!==active){clearInterval(avatarTimer);return;}if(document.visibilityState!=="visible")return;void refreshMosOwnAvatar().then(()=>{if(whoAvatar.isConnected)mosAvatarPaint(whoAvatar,mosOwnAvatar.src,mosInitials(window.MOS_STATE.profile?.full_name));});const shown=Array.from(shadow.querySelectorAll("[data-mos-letter-avatar]"));const ids=[...new Set(shown.map(x=>x.dataset.mosLetterAvatar))];if(ids.length&&ids.length<=61){const {data,error}=await supabaseClient.rpc('mos_mail_avatars',{p_box:chosenBox,p_letters:ids});if(!error&&data&&root.isConnected)for(const node of shown)if(node.isConnected){avatars[node.dataset.mosLetterAvatar]=data[node.dataset.mosLetterAvatar]||null;mosAvatarPaint(node,avatars[node.dataset.mosLetterAvatar],node.dataset.mosAvatarInitials);}}const meter=shadow.querySelector('[data-mos-storage-mail]');if(meter)void mosRefreshStorage().then(()=>{if(meter.isConnected)mosDrawStorage(meter);});},45000);
-  if(chosen.shared){const badge=el(findNode('#identity'),'small','Споделена кутия · общи писма и папки');badge.style.cssText='display:block;color:#d4e4ef;font-size:12px;margin-top:5px';}
+  if(chosen.shared){const badge=el(findNode('#identity'),'small',delegated?(delegateSend?'Делегиран достъп · четене и изпращане':'Делегиран достъп · само четене'):'Споделена кутия · общи писма и папки');badge.style.cssText='display:block;color:#d4e4ef;font-size:12px;margin-top:5px';}
   if(available.length>1){
    css.textContent += '#box-switch{display:block;margin-top:8px;max-width:100%;text-align:left}#box-switch span{display:block;font-size:11px;color:#d4e4ef;margin-bottom:4px}#box-switch select{width:100%;max-width:340px;min-width:0;border:1px solid #7593aa;border-radius:8px;padding:8px 10px;color:#102747;background:#fff;font:600 13px/1.3 system-ui,sans-serif;cursor:pointer}@media(max-width:650px){#box-switch select{font-size:16px;min-height:44px}}';
    const label=el(findNode('#identity'),'label');label.id='box-switch';el(label,'span','Избери служебна кутия');
@@ -962,7 +997,8 @@ function start(t){epoch++;box.replaceChildren();out.textContent='';el(box,'h2',t
     void renderMail(select.value);
    };
   }
-  btn(nav,'＋ Ново писмо',()=>compose(),'primary');
+  if(!delegated||delegateSend)btn(nav,'＋ Ново писмо',()=>compose(),'primary');
+  if(delegated){const rights=el(nav,'aside',delegateSend?'Можеш да четеш и изпращаш, но не и да управляваш писмата.':'Можеш само да четеш писмата.');rights.className='usage';}
   for(const [k,v] of Object.entries(names))folderButtons[k]=btn(nav,v,()=>list(k));
   if(isSuperAdmin())btn(nav,'＋ Нов адрес',async()=>{
    let address=prompt('Нов служебен адрес — въведи само името (например ivan). @mossliven.com се добавя автоматично.')?.trim().toLowerCase();
@@ -973,7 +1009,7 @@ function start(t){epoch++;box.replaceChildren();out.textContent='';el(box,'h2',t
   });
   if(isSuperAdmin())btn(nav,'Управление на кутии',()=>{const link=document.createElement('a');link.href='/?portal=admin#mos-mailbox-manager';link.target='_blank';link.rel='noopener';link.click()});
   usageBox=el(nav,'aside');usageBox.className='usage';usageBox.textContent='Зареждам лимитите…';
-  setupMailPresence(chosenBox);
+  if(!delegated)setupMailPresence(chosenBox);
   await list('inbox');
  }catch(e){out.textContent=e.message}
 function setupMailPresence(address){
@@ -1073,15 +1109,15 @@ async function list(folder,page=0){
  const n=start(names[folder]);contacts={};avatars={};
  for(const [k,v] of Object.entries(folderButtons)){v.classList.toggle('current',k===folder);v.setAttribute('aria-current',k===folder?'page':'false')}
  const rows=await request('list',{folder,page});if(n!==epoch)return;
- const [summary,photos]=await Promise.all([supabaseClient.rpc('mos_mail_summary_v2',{p_box:chosenBox,p_folder:folder,p_page:page}),supabaseClient.rpc('mos_mail_avatars',{p_box:chosenBox,p_letters:(rows||[]).map(r=>r.id)})]);if(!photos.error&&photos.data&&n===epoch)avatars=photos.data;if(n!==epoch||!root.isConnected||window.MOS_STATE.user?.id!==active)return;
+ const [summary,photos]=delegated?[{error:true},{error:true}]:await Promise.all([supabaseClient.rpc('mos_mail_summary_v2',{p_box:chosenBox,p_folder:folder,p_page:page}),supabaseClient.rpc('mos_mail_avatars',{p_box:chosenBox,p_letters:(rows||[]).map(r=>r.id)})]);if(!photos.error&&photos.data&&n===epoch)avatars=photos.data;if(n!==epoch||!root.isConnected||window.MOS_STATE.user?.id!==active)return;
  if(!summary.error&&summary.data){contacts=summary.data.contacts||{};renderUsage(summary.data)}
- else if(usageBox){usageBox.textContent='Лимитите временно не са достъпни. Обнови пощата.'}
+ else if(usageBox){usageBox.textContent=delegated?'Делегиран достъп до главната поща. Промените по писмата са забранени.':'Лимитите временно не са достъпни. Обнови пощата.'}
  const tools=el(box,'div');tools.className='toolbar';
  const search=el(tools,'input');search.type='search';search.placeholder='Търси в текущата страница';search.setAttribute('aria-label','Търси в текущата страница');
  btn(tools,'Обнови',()=>list(folder,page));
  const total=!summary.error&&Number.isInteger(summary.data?.folders?.[folder])?summary.data.folders[folder]:null;
  const selected=new Set();let allMode=false,busy=false,visible=[],checks=[];
- const bulk=el(box,'div');bulk.className='bulk-tools';
+ const bulk=el(box,'div');bulk.className='bulk-tools';if(delegated)bulk.style.setProperty('display','none','important');
  const selectLabel=el(bulk,'label');selectLabel.className='select-label';
  const selectPage=el(selectLabel,'input');selectPage.type='checkbox';selectPage.setAttribute('aria-label','Избери всички показани писма');
  el(selectLabel,'span','Избери показаните');
@@ -1120,7 +1156,7 @@ async function list(folder,page=0){
  visible=rows.filter(m=>{const info=personInfo(m);return !term||(info.name+' '+info.address+' '+(m.title||'')).toLocaleLowerCase('bg-BG').includes(term)});
  for(const m of visible){const info=personInfo(m);
  const entry=el(area,'div');entry.className='letter-entry';
- const selector=el(entry,'label');selector.className='letter-select';
+ const selector=el(entry,'label');selector.className='letter-select';if(delegated){selector.style.display='none';entry.style.gridTemplateColumns='minmax(0,1fr)';}
  const check=el(selector,'input');check.type='checkbox';check.setAttribute('aria-label','Избери писмо: '+(m.title||'Без тема'));
  checks.push([check,entry,m.id]);
  check.addEventListener('change',()=>{if(allMode){allMode=false;selected.clear();for(const v of visible)selected.add(v.id)}if(check.checked)selected.add(m.id);else selected.delete(m.id);syncBulk()});
@@ -1130,7 +1166,7 @@ async function list(folder,page=0){
  const who=el(b,'div');who.className='person';el(who,'strong',info.name);if(info.secondary)el(who,'small',info.secondary);
  const subject=el(b,'span',m.title||'(Без тема)');subject.className='subject';
  const date=el(b,'span',new Date(m.stamp).toLocaleDateString('bg-BG',{day:'numeric',month:'short'})+' '+new Date(m.stamp).toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'}));date.className='date';
- const quick=el(entry,'div');quick.className='letter-controls';
+ const quick=el(entry,'div');quick.className='letter-controls';if(delegated){quick.style.display='none';b.style.gridColumn='1/-1';continue;}
  if(m.folder==='trash'){btn(quick,'Възстанови',()=>mailAction('restore',m,folder,page));btn(quick,'Изтрий завинаги',()=>mailAction('delete',m,folder,page),'danger')}
  else {const star=btn(quick,m.starred?'★':'☆',()=>mailAction(m.starred?'unstar':'star',m,folder,page));star.title=m.starred?'Премахни от запазени':'Запази писмото';star.setAttribute('aria-label',star.title);if(['inbox','sent'].includes(m.folder))btn(quick,'Архив',()=>mailAction('archive',m,folder,page));btn(quick,'Кошче',()=>mailAction('trash',m,folder,page))}
  }
@@ -1150,6 +1186,7 @@ async function mailAction(op,m,folder=m.folder,page=0){
 function actions(m,folder=m.folder,page=0){
  const row=el(box,'div');row.className='row';
  btn(row,'← Назад',()=>list(folder,page));
+ if(delegated)return;
  const ops=m.folder==='trash'?[['restore','Възстанови'],['delete','Изтрий завинаги']]:[[m.starred?'unstar':'star',m.starred?'★ Премахни от запазени':'☆ Запази'],...(['inbox','sent'].includes(m.folder)?[['archive','Архивирай']]:m.folder==='archive'?[['unarchive','Извади от архива']]:[]),...(['inbox','archive'].includes(m.folder)?[['unread','Маркирай като непрочетено']]:[]),['trash','В кошчето']];
  for(const [op,label] of ops)btn(row,label,()=>mailAction(op,m,folder,page),op==='delete'?'danger':'');
 }
@@ -1223,16 +1260,17 @@ function chooseMailDrive(body){
 
 function show(m,folder=m.folder,page=0){
  const n=start(m.title||'(Без тема)');const info=personInfo(m),sender=el(box,'div');sender.className='sender';const portrait=avatar(sender,info);supabaseClient.rpc('mos_mail_avatars',{p_box:chosenBox,p_letters:[m.id]}).then(({data,error})=>{if(!error&&n===epoch&&portrait.isConnected){avatars[m.id]=data?.[m.id]||null;mosAvatarPaint(portrait,avatars[m.id],mosInitials(info.name));}}).catch(()=>{});const who=el(sender,'div');who.className='person';el(who,'strong',info.name);if(info.name!==info.address||info.technical)el(who,'small',(info.technical?'Запазен технически адрес: ':(m.folder==='sent'||(m.folder==='archive'&&m.archive_from==='sent')||(m.folder==='trash'&&m.trash_from==='sent'))?'До: ':'От: ')+info.address);
- if(/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(info.address)&&!info.address.toLowerCase().endsWith('@mossliven.com')&&!info.technical){btn(sender,info.name===info.address?'Запиши име':'Промени контакт',async()=>{const val=prompt('Име на '+info.address+' само в твоята служебна кутия. Празно поле премахва запазеното име.',info.name===info.address?'':info.name);if(val===null)return;const {data,error}=await supabaseClient.rpc('mos_post_set_contact_v2',{p_box:chosenBox,p_letter:m.id,p_name:val.trim()});if(error)throw Error(error.message);m.display_name=data?.name||null;contacts[m.id]=m.display_name;show(m,folder,page);});}
- if(/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(info.address)&&!info.address.toLowerCase().endsWith('@mossliven.com')&&!info.technical){const contactBox=el(box,'div');contactBox.className='row';btn(contactBox,'Снимка на контакта',()=>mosChooseAvatarFile(async photo=>{if(n!==epoch||!portrait.isConnected)return;const r=await supabaseClient.rpc('mos_mail_contact_avatar',{p_box:chosenBox,p_letter:m.id,p_photo:photo});if(r.error)throw Error(r.error.message);avatars[m.id]=photo;mosAvatarPaint(portrait,photo,mosInitials(info.name));}));btn(contactBox,'Премахни снимка',async()=>{if(!confirm('Да премахна ли запазената снимка на този контакт само от тази кутия?'))return;const r=await supabaseClient.rpc('mos_mail_contact_avatar',{p_box:chosenBox,p_letter:m.id,p_photo:null});if(r.error)throw Error(r.error.message);avatars[m.id]=null;mosAvatarPaint(portrait,null,mosInitials(info.name));});}
+ if(!delegated&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(info.address)&&!info.address.toLowerCase().endsWith('@mossliven.com')&&!info.technical){btn(sender,info.name===info.address?'Запиши име':'Промени контакт',async()=>{const val=prompt('Име на '+info.address+' само в твоята служебна кутия. Празно поле премахва запазеното име.',info.name===info.address?'':info.name);if(val===null)return;const {data,error}=await supabaseClient.rpc('mos_post_set_contact_v2',{p_box:chosenBox,p_letter:m.id,p_name:val.trim()});if(error)throw Error(error.message);m.display_name=data?.name||null;contacts[m.id]=m.display_name;show(m,folder,page);});}
+ if(!delegated&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(info.address)&&!info.address.toLowerCase().endsWith('@mossliven.com')&&!info.technical){const contactBox=el(box,'div');contactBox.className='row';btn(contactBox,'Снимка на контакта',()=>mosChooseAvatarFile(async photo=>{if(n!==epoch||!portrait.isConnected)return;const r=await supabaseClient.rpc('mos_mail_contact_avatar',{p_box:chosenBox,p_letter:m.id,p_photo:photo});if(r.error)throw Error(r.error.message);avatars[m.id]=photo;mosAvatarPaint(portrait,photo,mosInitials(info.name));}));btn(contactBox,'Премахни снимка',async()=>{if(!confirm('Да премахна ли запазената снимка на този контакт само от тази кутия?'))return;const r=await supabaseClient.rpc('mos_mail_contact_avatar',{p_box:chosenBox,p_letter:m.id,p_photo:null});if(r.error)throw Error(r.error.message);avatars[m.id]=null;mosAvatarPaint(portrait,null,mosInitials(info.name));});}
  if(info.technical)el(box,'p','Оригиналният адрес на подателя не е бил запазен при получаване на това писмо.');
  renderMailBody(m);
  for(const f of m.files)btn(box,'Свали '+f.filename,()=>{const a=document.createElement('a');a.download=f.filename;a.href='data:application/octet-stream;base64,'+f.fileblob;a.click()});
- if((m.folder==='inbox'||(m.folder==='archive'&&m.archive_from==='inbox'))&&!info.technical)btn(box,'Отговори',()=>compose({peer:personInfo(m).address,title:/^Re:/i.test(m.title||'')?m.title:'Re: '+(m.title||'')}));
- if(m.folder!=='trash')btn(box,'Препрати',()=>compose({title:'Fwd: '+(m.title||''),body:'\n\n--- Препратено писмо ---\n'+info.address+'\n'+(m.body||''),files:[...(m.files||[])]}));
+ if((!delegated||delegateSend)&&(m.folder==='inbox'||(m.folder==='archive'&&m.archive_from==='inbox'))&&!info.technical)btn(box,'Отговори',()=>compose({peer:personInfo(m).address,title:/^Re:/i.test(m.title||'')?m.title:'Re: '+(m.title||'')}));
+ if((!delegated||delegateSend)&&m.folder!=='trash')btn(box,'Препрати',()=>compose({title:'Fwd: '+(m.title||''),body:'\n\n--- Препратено писмо ---\n'+info.address+'\n'+(m.body||''),files:[...(m.files||[])]}));
  actions(m,folder,page);
 }
 function compose(m={}){
+ if(delegated&&!delegateSend)throw Error('Само четене.');
  start(m.id?'Редакция на чернова':'Ново писмо');
  const own=el(box,'span');own.className='avatar';mosAvatarPaint(own,mosOwnAvatar.src,mosInitials(window.MOS_STATE.profile?.full_name));
  const fromLine=el(box,'p','От: '+(findNode('#account-name').textContent||'МОС – Сливен')+' <'+acct.textContent+'>');fromLine.style.cssText='font-size:13px;color:#52687a;margin:0 0 16px;overflow-wrap:anywhere';
@@ -1248,7 +1286,7 @@ function compose(m={}){
  for(const f of [...files]){const b=btn(box,'Премахни '+f.filename,()=>{files.splice(files.indexOf(f),1);b.remove()})}
  const row=el(box,'div');row.className='row';
  let busy=false;
- for(const [op,label] of [['send','Изпрати'],['draft','Запази чернова']])btn(row,label,async()=>{
+ for(const [op,label] of (delegated?[['send','Изпрати']]:[['send','Изпрати'],['draft','Запази чернова']]))btn(row,label,async()=>{
  if(busy)return;busy=true;
  try{
  const receiver=peer.value.trim() ? (peer.value.includes('@')?peer.value.trim():mosStaffAddress(peer.value)) : '';peer.value=receiver;if(op==='send'&&(!receiver||!peer.checkValidity()))throw Error('Въведи валиден адрес на получателя.');
@@ -1363,7 +1401,8 @@ async function handleAuthenticatedUser(user) {
     const permissions = await getUserPermissions(profile);
     const grants=await supabaseClient.rpc("mos_editor_grants");
     const mailAccess=await supabaseClient.rpc("mos_post_api",{op:"me"});
-    permissions.staff_mail_access=!!mailAccess.data?.address;
+    const sharedMail=await mosAdminDelegate('info').catch(()=>null);
+    permissions.staff_mail_access=!!mailAccess.data?.address||!!sharedMail?.address;
     if (revision !== authRevision) return;
     sectionEditorGrants=grants.error?{}:(grants.data||{});
     showLoggedInMenu(user,profile,permissions,[]);
@@ -3030,6 +3069,7 @@ async function loadDashboard() {
   if (portal!=="admin" || !window.MOS_ACCESS.adminPanel) return;
 
   const tasks = [loadVisitorStatistics()];
+  if(isSuperAdmin())tasks.push(loadAdminDelegationCard());
   if(isSuperAdmin())tasks.push(mosLoadMailboxManager());else document.getElementById('mos-mailbox-manager')?.remove();
 
   if(canDocs())tasks.push(loadDocs());
