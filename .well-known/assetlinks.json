@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mossliven.mail",
+      "sha256_cert_fingerprints": [
+        "E7:AD:C1:0D:E5:93:62:13:EB:3A:75:81:B5:4D:DF:5A:D9:DD:FB:AC:EE:47:AB:DB:7E:12:14:8F:DD:F5:5C:0A"
+      ]
+    }
+  }
+]
