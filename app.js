@@ -138,6 +138,7 @@ function canOpenSettings() {
 }
 
 function syncMemberAccess() {
+  syncPostAdminAccess();
   syncRoleCatalogEditor();
   const allowed=portal==="admin" && canAssignRoles();
   const tab=document.querySelector('[data-admin-tab="members"]');
@@ -177,11 +178,63 @@ function syncRegistrationsAccess(){
  if(!allowed){section.open=false;$("admin-registrations-list")?.replaceChildren();$("stat-pending")?.replaceChildren();}
  else if(!isSuperAdmin()&&$("admin-registrations-list"))$("admin-registrations-list").textContent="Одобрението на регистрации е достъпно за Супер администратор.";
 }
+
+function canManagePostSection(){
+ return portal==="admin"&&window.MOS_ACCESS.adminPanel===true&&canAssignRoles();
+}
+function syncPostAdminAccess(){
+ const tab=document.querySelector('[data-admin-tab="mailboxes"]'),section=document.querySelector('[data-admin-section="mailboxes"]');
+ if(!tab||!section)return;
+ const allowed=canManagePostSection();
+ tab.hidden=tab.disabled=!allowed;section.inert=!allowed;
+ if(!isSuperAdmin()){$("mos-mailbox-manager")?.remove();$("mos-admin-delegation")?.remove();}
+ if(!allowed){const wasOpen=!section.hidden;section.hidden=true;if(wasOpen)document.querySelector('[data-admin-tab="dashboard"]')?.click();}
+}
+function setupPostAdminSection(){
+ const members=document.querySelector('[data-admin-section="members"]'),memberTab=document.querySelector('[data-admin-tab="members"]');
+ const original=$("permission-user-select"),save=$("save-member-permissions"),flag=$("perm-staff-mail"),choice=$("post-choice");
+ if(!members||!memberTab||!original||!save||!flag||!choice)return;
+ const tab=mediaNode("button","Пощи");tab.type="button";tab.className="admin-tab";tab.dataset.adminTab="mailboxes";tab.hidden=tab.disabled=true;memberTab.after(tab);
+ const section=mediaNode("section");section.className="admin-section";section.dataset.adminSection="mailboxes";section.hidden=true;section.inert=true;
+ section.innerHTML='<style>body[data-mos-workspace="admin"] .admin-tab[data-admin-tab=mailboxes]::before{content:"✉"}#mos-post-access{padding:20px;border:1px solid #dce5eb;border-radius:16px;background:#fff;margin:18px 0;min-width:0}#mos-post-access h3{margin-top:0}#mos-post-access .permission-item{margin:12px 0}#mos-post-access #post-choice{margin:12px 0}#mos-post-access .admin-status{margin:10px 0 0}</style><h2>Пощи</h2><p>Служебни адреси, достъп до пощенските кутии и управление на споделената поща.</p><div id="mos-post-access"><h3>Достъп до пощите</h3><div class="admin-form"><label>Избери профил<select id="mos-post-profile"><option value="">Избери профил</option></select></label></div><div class="permission-list" id="mos-post-controls"></div><button type="button" class="admin-action" id="mos-post-save" disabled>Запази достъпа</button><p id="mos-post-status" class="admin-status" role="status"></p></div>';
+ members.after(section);
+ const controls=$("mos-post-controls"),mirror=$("mos-post-profile"),proxy=$("mos-post-save"),notice=$("mos-post-status"),status=$("permissions-status");
+ controls.append(flag.closest("label")||flag,choice);
+ const link=mediaNode("button","Управление на служебната поща →");link.type="button";link.className="admin-action secondary";$("perm-admin-panel")?.closest("label")?.after(link);link.onclick=()=>{if(canManagePostSection())tab.click();};
+ function sync(){
+  const opts=Array.from(original.options);
+  const old=Array.from(mirror.options);
+  if(opts.length!==old.length||opts.some((o,i)=>o.value!==old[i].value||o.text!==old[i].text))mirror.replaceChildren(...opts.map(o=>new Option(o.text,o.value)));
+  mirror.value=original.value;mirror.disabled=original.disabled||!canManagePostSection();
+  proxy.disabled=save.disabled||!canManagePostSection()||!original.value;
+  notice.textContent=status.textContent;notice.style.color=status.style.color;
+ }
+ const observer=new MutationObserver(sync);
+ observer.observe(original,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
+ observer.observe(save,{attributes:true,attributeFilter:["disabled"]});
+ observer.observe(status,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["style"]});
+ original.addEventListener("change",sync);
+ mirror.onchange=()=>{if(!canManagePostSection()||original.disabled)return;original.value=mirror.value;original.dispatchEvent(new Event("change",{bubbles:true}));sync();};
+ proxy.onclick=()=>{if(!proxy.disabled&&canManagePostSection()&&!section.hidden)save.click();};
+ document.addEventListener("click",event=>{
+  const target=event.target.closest('[data-admin-tab]');
+  if(!target)return;
+  if(target===tab&&!canManagePostSection()){event.preventDefault();event.stopImmediatePropagation();syncPostAdminAccess();return;}
+  if((target===memberTab||target===tab)&&!target.classList.contains("active")){
+   if(original.disabled){event.preventDefault();event.stopImmediatePropagation();return;}
+   // Reset pending edits when moving between role and mail forms; never save another section's draft.
+   original.dispatchEvent(new Event("change",{bubbles:true}));sync();
+  }
+ },true);
+ tab.addEventListener("click",()=>{if(!canManagePostSection())return;void loadMembers();if(isSuperAdmin()){void mosLoadMailboxManager();void loadAdminDelegationCard();}sync();});
+ syncPostAdminAccess();sync();
+}
+
 function setupMemberHub(){
  const hub=document.querySelector('[data-admin-section="members"]'),old=document.querySelector('[data-admin-section="registrations"]'),list=$("admin-registrations-list");
  if(!hub||!old||!list)return;
  const header=hub.querySelector("h2");if(header)header.textContent="Членове и права";
- const note=hub.querySelector("p");if(note)note.textContent="Профили, роли, индивидуални права, регистрации и служебни адреси на едно място.";
+ const note=hub.querySelector("p");if(note)note.textContent="Профили, роли, индивидуални права и регистрации на едно място.";
  const group=mediaNode("details");group.id="mos-member-registrations";group.className="admin-note";group.hidden=true;
  const summary=mediaNode("summary","Регистрации и чакащи одобрение");summary.style.cssText="cursor:pointer;font-weight:700;color:#102747;font-size:17px";
  group.append(summary,list);hub.append(group);old.remove();
@@ -884,7 +937,7 @@ function mosStaffAddress(value){
 }
 async function mosLoadMailboxManager(){
  if(portal!=='admin'||!isSuperAdmin())return;
- const hub=document.querySelector('[data-admin-section="members"]'),actor=window.MOS_STATE.user?.id;
+ const hub=document.querySelector('[data-admin-section="mailboxes"]'),actor=window.MOS_STATE.user?.id;
  if(!hub||!actor)return;
  let card=document.getElementById('mos-mailbox-manager');
  if(!card){
@@ -912,9 +965,9 @@ async function mosLoadMailboxManager(){
   }
  }
  const create=card.querySelector('.mm-new'),reload=card.querySelector('.mm-refresh');
- create.onclick=()=>handle(create,async()=>{const address=mosStaffAddress(input.value);await rpc('create',address);input.value='';await refresh();notice.textContent=address+' е създаден. Свържи с член в „Членове и права“. '});
+ create.onclick=()=>handle(create,async()=>{const address=mosStaffAddress(input.value);await rpc('create',address);input.value='';await refresh();notice.textContent=address+' е създаден. Свържи с профил в „Достъп до пощите“. '});
  reload.onclick=()=>handle(reload,refresh);
- try{await refresh();if(location.hash==='#mos-mailbox-manager'&&!card.dataset.scrolled){card.dataset.scrolled='1';document.querySelector('[data-admin-tab="members"]')?.click();requestAnimationFrame(()=>card.scrollIntoView({block:'start'}));}}catch(e){notice.textContent=e.message}
+ try{await refresh();if(location.hash==='#mos-mailbox-manager'&&!card.dataset.scrolled){card.dataset.scrolled='1';document.querySelector('[data-admin-tab="mailboxes"]')?.click();requestAnimationFrame(()=>card.scrollIntoView({block:'start'}));}}catch(e){notice.textContent=e.message}
 }
 
 async function mosAdminDelegate(op,args={}){
@@ -923,13 +976,13 @@ async function mosAdminDelegate(op,args={}){
 }
 async function loadAdminDelegationCard(){
  if(portal!=='admin'||!isSuperAdmin())return;
- const dash=document.querySelector('[data-admin-section="dashboard"]');if(!dash)return;
+ const dash=document.querySelector('[data-admin-section="mailboxes"]');if(!dash)return;
  const actor=window.MOS_STATE.user?.id;
  let card=document.getElementById('mos-admin-delegation');
  if(!card){
   card=document.createElement('section');card.id='mos-admin-delegation';card.style.cssText='margin:18px 0;padding:24px;border:1px solid #dce8f1;border-radius:20px;background:#fff;color:#102747;box-shadow:0 10px 24px #1027470a;overflow:hidden';
   card.innerHTML='<style>#mos-admin-delegation .mad-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:16px;background:linear-gradient(120deg,#15324c,#11685c);color:white;border-radius:14px}#mos-admin-delegation h3,#mos-admin-delegation p{margin:0}#mos-admin-delegation .mad-header p{margin-top:7px;color:#dcf4ef;font-size:13px}#mos-admin-delegation .mad-row{padding:14px 0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(140px,1fr) auto;gap:12px;align-items:center;border-bottom:1px solid #e6edf2}#mos-admin-delegation .mad-name{font-weight:750;overflow-wrap:anywhere}#mos-admin-delegation .mad-name small{display:block;color:#567083;font-weight:400;margin-top:3px}#mos-admin-delegation select,#mos-admin-delegation button{padding:11px 12px;border:1px solid #cddce5;border-radius:10px;font:600 14px system-ui;color:#102747;background:#f5f9fc;min-width:0}#mos-admin-delegation button{cursor:pointer;background:#08775f;color:white;border:0}#mos-admin-delegation button:disabled{opacity:.5;cursor:default}#mos-admin-delegation [role=status]{margin:12px 0;color:#315d62}@media(max-width:650px){#mos-admin-delegation{padding:14px!important}#mos-admin-delegation .mad-row{grid-template-columns:1fr auto}#mos-admin-delegation .mad-name{grid-column:1/-1}#mos-admin-delegation select{font-size:16px}}</style><div class="mad-header"><div><h3>Споделен достъп до главната поща</h3><p>admin@mossliven.com · Управлява се само от Супер администратор</p></div><strong>Защитена кутия</strong></div><p style="font-size:14px;line-height:1.55;margin-top:14px">Избери на кого да разрешиш четене и по желание изпращане. Делегираните профили не могат да изтриват, архивират или променят писмата.</p><p role="status">Зареждане…</p><div class="mad-list"></div>';
-  dash.prepend(card);
+  dash.append(card);
  }
  const notice=card.querySelector('[role=status]'),list=card.querySelector('.mad-list');
  const valid=()=>card.isConnected&&isSuperAdmin()&&window.MOS_STATE.user?.id===actor;
@@ -2200,7 +2253,7 @@ function setupPostChoice(){
  const flag=$("perm-staff-mail");
  if(!flag||$("post-choice"))return;
  const wrap=document.createElement("div");wrap.id="post-choice";wrap.hidden=true;
- wrap.innerHTML='<style>#post-choice{grid-column:1/-1;background:#edf6ff;color:#102747;padding:14px;border:1px solid #d5e5f3;border-radius:12px;min-width:0}#post-choice strong,#post-choice small{display:block;overflow-wrap:anywhere}#post-choice .post-assigned-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #d5e5f3}#post-choice .post-assigned-row>div{min-width:0}#post-choice .post-assigned-row small{color:#53677b;font-size:12px}.post-detach{border:1px solid #e6b7b7;color:#9e3038;background:#fff7f7;padding:8px 12px;border-radius:8px;font-weight:600;cursor:pointer}.post-pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.post-pick select{flex:1;min-width:min(100%,210px);padding:10px;border:1px solid #c8d6e5;border-radius:8px;background:white;font:inherit}.post-help{margin-top:8px;line-height:1.45;color:#52687a}#post-note{margin-top:6px;color:#0b7056}#post-choice button:disabled{opacity:.55;cursor:default}@media(max-width:600px){.post-pick select{flex-basis:100%}.post-pick button,.post-detach{min-height:42px}}</style><strong>Служебни адреси към профила</strong><div id="post-selected" aria-live="polite"></div><label for="post-address">Добави съществуващ адрес (свободен или споделен)</label><div class="post-pick"><select id="post-address"></select><button class="admin-action" type="button" id="post-add">＋ Добави</button><button class="admin-action secondary" type="button" id="post-new">＋ Нов адрес</button></div><small class="post-help">Можеш да избереш няколко адреса, дори да се ползват от други профили. Споделената кутия има общи писма, папки, прочитане и кошче. Премахването прекратява достъпа само за избрания профил; писмата и достъпът на останалите се запазват. Натисни „Запази ролята и правата“, за да приложиш промените.</small><small id="post-note" role="status"></small>';
+ wrap.innerHTML='<style>#post-choice{grid-column:1/-1;background:#edf6ff;color:#102747;padding:14px;border:1px solid #d5e5f3;border-radius:12px;min-width:0}#post-choice strong,#post-choice small{display:block;overflow-wrap:anywhere}#post-choice .post-assigned-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #d5e5f3}#post-choice .post-assigned-row>div{min-width:0}#post-choice .post-assigned-row small{color:#53677b;font-size:12px}.post-detach{border:1px solid #e6b7b7;color:#9e3038;background:#fff7f7;padding:8px 12px;border-radius:8px;font-weight:600;cursor:pointer}.post-pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.post-pick select{flex:1;min-width:min(100%,210px);padding:10px;border:1px solid #c8d6e5;border-radius:8px;background:white;font:inherit}.post-help{margin-top:8px;line-height:1.45;color:#52687a}#post-note{margin-top:6px;color:#0b7056}#post-choice button:disabled{opacity:.55;cursor:default}@media(max-width:600px){.post-pick select{flex-basis:100%}.post-pick button,.post-detach{min-height:42px}}</style><strong>Служебни адреси към профила</strong><div id="post-selected" aria-live="polite"></div><label for="post-address">Добави съществуващ адрес (свободен или споделен)</label><div class="post-pick"><select id="post-address"></select><button class="admin-action" type="button" id="post-add">＋ Добави</button><button class="admin-action secondary" type="button" id="post-new">＋ Нов адрес</button></div><small class="post-help">Можеш да избереш няколко адреса, дори да се ползват от други профили. Споделената кутия има общи писма, папки, прочитане и кошче. Премахването прекратява достъпа само за избрания профил; писмата и достъпът на останалите се запазват. Натисни „Запази достъпа“, за да приложиш промените.</small><small id="post-note" role="status"></small>';
  (flag.closest("label")||flag).after(wrap);
  flag.addEventListener("change",()=>{if(flag.disabled)return;if(!flag.checked){postSelected.clear();drawPostOptions();$("post-note").textContent="Всички адреси ще бъдат откачени при запис.";}else{$("post-note").textContent="Избери един или повече адреса.";}postChoice();});
  $("post-add").onclick=()=>{const address=$("post-address").value;if(flag.disabled||!address||!postOptions.some(x=>x.address===address))return;postSelected.add(address);flag.checked=true;drawPostOptions();const row=postOptions.find(x=>x.address===address);$("post-note").textContent=row?.shared_count>0||row?.reserved||row?.has_history?"При запис профилът ще получи достъп до всички писма и ще може да изпраща от адреса.":"Адресът ще бъде свързан при запис.";};
@@ -2216,7 +2269,7 @@ function setupPostChoice(){
   $("post-new").disabled=false;
   if(error){$("post-note").textContent=error.message;return}
   postOptions.push({address,assigned:false,enabled:false,reserved:false});postOptions.sort((a,b)=>a.address.localeCompare(b.address));postSelected.add(address);flag.checked=true;drawPostOptions();
-  $("post-note").textContent="Адресът е създаден. Натисни „Запази ролята и правата“, за да го свържеш.";
+  $("post-note").textContent="Адресът е създаден. Натисни „Запази достъпа“, за да го свържеш.";
  };
 }
 function renderRights() {
@@ -2300,10 +2353,11 @@ function setupRoles(){
   });
   save.addEventListener("click", async()=>{
     const person=window.MOS_STATE.members.find(m=>m.id===select.value);
-    const chosen=picker.value,chosenBase=roleBase(chosen);
+    const mailOnly=!!document.querySelector('[data-admin-section="mailboxes"]:not([hidden])');
+    const chosen=mailOnly?assignedRoleKey(person):picker.value,chosenBase=roleBase(chosen);
     if(save.disabled || !editablePerson(person) || person.id!==readyMember || !allowedRank(chosen))return;
     const rights={};
-    for(const key of PERMISSION_KEYS)rights[key]=(chosenBase!=="member"||PUBLIC_SECTION_PERMISSIONS.has(key)) && permissionBox(key)?.checked===true;
+    for(const key of PERMISSION_KEYS)rights[key]=mailOnly?baseline[key]===true:(chosenBase!=="member"||PUBLIC_SECTION_PERMISSIONS.has(key)) && permissionBox(key)?.checked===true;
     const mail=$("perm-staff-mail").checked,addresses=mail?[...postSelected]:[];
     if(postReady!==person.id||(mail&&!addresses.length)){showMessage($("permissions-status"),"Избери поне един служебен адрес или изключи достъпа до пощата.");return;}
     rights.staff_mail_access=mail;
@@ -2313,7 +2367,7 @@ function setupRoles(){
     const summary=chosenBase==="member" ? "Административният панел остава изключен; членът може да редактира само изрично отметнатите публични раздели." :
       rights.admin_panel_access ? (chosenBase==="youth" ? "Ще управлява правата на по-ниските роли." : "Няма да има достъп до „Регистрации“, „Настройки“ и „Членове и права“.") :
       "Достъпът до панела остава изключен.";
-    if(!confirm((person.full_name||person.id)+" → "+mosRoleName(chosen)+". "+summary+mailText+" Да запазя ли?"))return;
+    if(!confirm(mailOnly?(person.full_name||person.id)+". "+mailText+" Да запазя ли достъпа до пощата?":(person.full_name||person.id)+" → "+mosRoleName(chosen)+". "+summary+mailText+" Да запазя ли?"))return;
     const status=$("permissions-status");
     save.disabled=select.disabled=picker.disabled=true;
     $("perm-staff-mail").disabled=true; $("post-choice")?.querySelectorAll("button,select").forEach(el=>el.disabled=true);
@@ -2323,7 +2377,7 @@ function setupRoles(){
       const params={target:person.id,chosen,rights,previous:assignedRoleKey(person)};
       const {error,data}=await supabaseClient.rpc('mos_post_api',{op:'bind',args:{...params,mail,addresses,expected:postExpected,share_confirm:sharedAdds.length>0}});
       if(error||data!==true)throw error||Error("Записът не е потвърден.");
-      showMessage(status,"Запазени са ролята и правата на "+(person.full_name||"члена")+".",true);
+      showMessage(status,(mailOnly?"Запазен е достъпът до пощите на ":"Запазени са ролята и правата на ")+(person.full_name||"члена")+".",true);
       await loadMembers();
     }catch(error){
       showMessage(status,error.message);
@@ -3506,6 +3560,7 @@ if (portal === "admin") {
   setupAdminProfileView();
   setupRoleCatalogManager();
   setupMemberHub();
+  setupPostAdminSection();
   syncMemberAccess();
   setupMedia();
   setupInitiatives();
@@ -3735,7 +3790,7 @@ if (portal === 'site') {
  const side=document.querySelector('.admin-sidebar'),dash=document.querySelector('[data-admin-section="dashboard"]');if(!side||!dash)return;
  const shortcuts=document.createElement('section');shortcuts.id='mos-workspace-actions';shortcuts.innerHTML='<h3>Бързи действия</h3><div class="workspace-shortcuts"></div>';dash.append(shortcuts);
  const target=shortcuts.querySelector('.workspace-shortcuts');
- const defs=[['news','＋','Управление на новини'],['events','▣','Управление на събития'],['members','♙','Членове и права'],['documents','▱','Документи']];
+ const defs=[['news','＋','Управление на новини'],['events','▣','Управление на събития'],['members','♙','Членове и права'],['mailboxes','✉','Пощи'],['documents','▱','Документи']];
  for(const [key,mark,label] of defs){const tab=side.querySelector('[data-admin-tab="'+key+'"]');if(!tab)continue;const b=document.createElement('button');b.type='button';b.className='workspace-shortcut';b.dataset.gotoSection=key;const icon=document.createElement('span');icon.textContent=mark;icon.setAttribute('aria-hidden','true');const text=document.createElement('span');text.textContent=label;b.append(icon,text);b.onclick=()=>{if(!tab.hidden&&!tab.disabled)tab.click()};target.append(b);}
  function syncShortcuts(){let shown=0;for(const b of target.children){const tab=side.querySelector('[data-admin-tab="'+b.dataset.gotoSection+'"]');const allowed=!!tab&&!tab.hidden&&!tab.disabled;if(b.hidden===allowed)b.hidden=!allowed;if(allowed)shown++;}shortcuts.hidden=shown===0;}
  function syncOrder(){
