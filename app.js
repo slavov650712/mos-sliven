@@ -2447,95 +2447,119 @@ if ($("admin-member-details-form")) {
    ИЗВЕСТИЯ
 ===================================================== */
 
-async function loadNotifications() {
-  if (!hasPermission("can_view_notifications")) return;
-
-  const container = $("admin-notifications-list");
-  if (!container) return;
-
-  const { data, error } = await supabaseClient
-    .from("mos_admin_notifications")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    container.textContent = error.message;
-    return;
+// Четими административни събития; суровите технически записи остават само в базата.
+const MOS_ACTIVITY_SECTIONS=Object.freeze({
+ mos_posts:"Новини",mos_events:"Събития",mos_initiatives:"Инициативи",mos_gallery:"Галерия",mos_member_details:"Екип",mos_documents:"Документи",profiles:"Профили",mos_user_permissions:"Индивидуални права",mos_site_settings:"Настройки на сайта",mos_admin_notifications:"Административни известия",mos_profile_avatars:"Профилни снимки",mos_mailbox_permissions:"Служебна поща",mos_r2_media:"Файлове на сайта"
+});
+const MOS_ACTIVITY_ROLES=Object.freeze({super_admin:"Супер админ",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член",system:"Система",unknown:"Неустановена роля"});
+const MOS_ACTIVITY_PERMISSIONS=Object.freeze({
+ admin_panel_access:"Административен панел",staff_mail_access:"Служебна поща",can_manage_news:"Управление на новини",can_manage_events:"Управление на събития",can_manage_initiatives:"Управление на инициативи",can_manage_gallery:"Управление на галерия",can_manage_team:"Управление на екипа",can_manage_documents:"Управление на документи",can_view_registrations:"Преглед на регистрации",can_manage_members:"Управление на членове",can_view_notifications:"Административни известия",can_view_audit_log:"Дневник на действията"
+});
+const MOS_ACTIVITY_FIELDS=Object.freeze({
+ ...MOS_ACTIVITY_PERMISSIONS,organization_name:"име на организацията",site_description:"описание на сайта",contact_email:"имейл за контакт",contact_phone:"телефон за контакт",contact_address:"адрес",facebook_url:"Facebook",instagram_url:"Instagram",logo_url:"лого на сайта",favicon_url:"икона на сайта",maintenance_mode:"режим на поддръжка",full_name:"име",role:"роля",admin_unit:"административна роля",status:"статус",avatar_url:"профилна снимка",title:"заглавие",description:"описание",content:"съдържание",summary:"кратко описание",image_url:"изображение",media_urls:"снимки и видеа",published:"публикуване",position:"длъжност",bio:"представяне",phone:"телефон",is_visible_on_website:"видимост на сайта",display_order:"ред на показване"
+});
+function mosActivityLabel(dict,key,fallback){return typeof key==="string"&&Object.prototype.hasOwnProperty.call(dict,key)?dict[key]:fallback;}
+function mosActivityDate(value){const d=new Date(value);return Number.isNaN(d.getTime())?"Дата не е посочена":d.toLocaleString("bg-BG",{timeZone:"Europe/Sofia"});}
+function mosActivityDetails(log){
+ let d=log.details;
+ if(typeof d==="string"){try{d=JSON.parse(d);}catch{d={};}}
+ if(!d||typeof d!=="object"||Array.isArray(d))d={};
+ const person=log.target_name?" за "+log.target_name:"";
+ const section=mosActivityLabel(MOS_ACTIVITY_SECTIONS,log.target_type,"Сайт");
+ const act=mosActivityLabel({INSERT:"Създаване",UPDATE:"Редактиране",DELETE:"Изтриване",CREATE:"Създаване"} ,log.action,"Действие");
+ const role=v=>mosActivityLabel(MOS_ACTIVITY_ROLES,v,"Неустановена роля");
+ let title=act+" · "+section;const lines=[];
+ switch(d.event){
+  case "role_permissions":{
+   title="Променени роля и права"+person;
+   if(d.before!=null&&d.after!=null)lines.push(d.before===d.after?"Роля: "+role(d.after)+" (без промяна).":"Роля: от "+role(d.before)+" на "+role(d.after)+".");
+   if(d.rights&&typeof d.rights==="object"){
+    const yes=[],no=[];for(const [key,name] of Object.entries(MOS_ACTIVITY_PERMISSIONS)){if(d.rights[key]===true)yes.push(name);else if(d.rights[key]===false)no.push(name);}
+    if(yes.length)lines.push("Разрешени права: "+yes.join(", ")+".");
+    if(no.length)lines.push("Неразрешени права: "+no.join(", ")+".");
+   }
+   break;
   }
-
-  container.replaceChildren();
-
-  if (!data?.length) {
-    container.textContent = "Няма известия.";
-    return;
+  case "mailbox_assignment":{
+   title="Променени служебни пощи"+person;
+   const addresses=value=>Array.isArray(value)?value.filter(x=>typeof x==="string"&&/^[^\s@]+@mossliven\.com$/i.test(x)).join(", ")||"няма": "няма";
+   lines.push("Преди: "+addresses(d.before)+".","След: "+addresses(d.after)+".");break;
   }
-
-  data.forEach(notification => {
-    const item = document.createElement("article");
-    const title = document.createElement("h4");
-    const message = document.createElement("p");
-    const date = document.createElement("small");
-
-    title.textContent = notification.title;
-    message.textContent = notification.message;
-    date.textContent = new Date(notification.created_at).toLocaleString("bg-BG");
-
-    item.append(title, message, date);
-    container.append(item);
-  });
+  case "membership_ended":title="Прекратено членство"+person;lines.push("Достъпът на профила е спрян.");break;
+  case "membership_requested_again":title="Повторна заявка за членство";lines.push("Профилът очаква одобрение.");break;
+  default:{
+   if(log.target_type==="profiles"&&typeof d.status==="string"){
+    const status=mosActivityLabel({pending:"Чака одобрение",approved:"Одобрен",rejected:"Отхвърлен"},d.status,"Променен");
+    title=mosActivityLabel({approved:"Одобрен профил",rejected:"Отказан достъп до профил",pending:"Нова заявка за членство"},d.status,"Променен статус на профил")+person;
+    lines.push("Статус: "+status+".");
+   }
+   if(log.target_type==="mos_site_settings")title="Променени настройки на сайта";
+   if(typeof d.title==="string"&&d.title.trim())lines.push("Заглавие: "+d.title.trim().slice(0,250));
+   if(Array.isArray(d.fields)){
+    const fields=[...new Set(d.fields.map(k=>mosActivityLabel(MOS_ACTIVITY_FIELDS,k,"други настройки")))];
+    if(fields.length)lines.push("Променени полета: "+fields.join(", ")+".");
+    else lines.push("Записани настройки без отчетена промяна.");
+   }
+   break;
+  }
+ }
+ return {title,lines};
 }
-
-/* =====================================================
-   ИСТОРИЯ НА ДЕЙСТВИЯТА – САМО ЧЕТЕНЕ
-===================================================== */
-
-async function loadAuditLog() {
-  if (!hasPermission("can_view_audit_log")) return;
-
-  const container = $("admin-audit-list");
-  if (!container) return;
-
-  const { data, error } = await supabaseClient
-    .from("audit_logs")
-    .select("id, actor_id, action, target_type, details, created_at")
-    .order("created_at", { ascending: false })
-    .limit(100);
-
-  if (error) {
-    container.textContent = error.message;
-    return;
-  }
-
-  container.replaceChildren();
-
-  if (!data?.length) {
-    container.textContent = "Все още няма записи в историята.";
-    return;
-  }
-
-  const actors=await supabaseClient.rpc("mos_activity_names");
-  if(!hasPermission("can_view_audit_log"))return;
-  const names=new Map((actors.data||[]).map(x=>[x.actor,x.display_name]));
-  container.replaceChildren();
-  data.forEach(log => {
-    const row = document.createElement("article");
-    const title = document.createElement("strong");
-    const details = document.createElement("p");
-    const date = document.createElement("small");
-
-    title.textContent = (names.get(log.actor_id)||(log.actor_id?"Профил "+log.actor_id.slice(0,8):"Система"))+" · "+({INSERT:"Създаване",UPDATE:"Промяна",DELETE:"Изтриване"}[log.action]||log.action);
-    details.textContent = [
-      log.target_type || "",
-      typeof log.details === "string"
-        ? log.details
-        : JSON.stringify(log.details || {})
-    ].filter(Boolean).join(" – ");
-
-    date.textContent = new Date(log.created_at).toLocaleString("bg-BG");
-
-    row.append(title, details, date);
-    container.append(row);
-  });
+function mosActivityCard(log){
+ const entry=mediaNode("article");entry.style.cssText="padding:13px 0;border-bottom:1px solid #dce5ec;overflow-wrap:anywhere";
+ const data=mosActivityDetails(log);
+ const name=typeof log.actor_name==="string"&&log.actor_name.trim()?log.actor_name:"Система";
+ const role=mosActivityLabel(MOS_ACTIVITY_ROLES,log.actor_role,"");
+ const actor=role&&role!=="Система"&&role!=="Неустановена роля"?name+" · "+role:name;
+ const heading=mediaNode("strong",data.title);heading.style.cssText="display:block;color:#102747;font-size:16px;margin-bottom:4px";
+ const who=mediaNode("p","Извършил: "+actor);who.style.cssText="margin:3px 0;font-weight:600";
+ entry.append(heading,who);
+ for(const line of data.lines){const p=mediaNode("p",line);p.style.cssText="margin:4px 0;line-height:1.55";entry.append(p);}
+ entry.append(mediaNode("small",mosActivityDate(log.created_at)));return entry;
+}
+function mosNotificationCard(n){
+ const entry=mediaNode("article");entry.style.cssText="padding:13px 0;border-bottom:1px solid #dce5ec;overflow-wrap:anywhere";
+ const registration=n.notification_type==="registration";
+ const readable=(v,fallback)=>typeof v==="string"&&v.trim()&&!/^[a-z_0-9]+$/i.test(v.trim())&&!/^[{[]/.test(v.trim())?v.trim():fallback;
+ const title=registration?"Нова заявка за членство":readable(n.title,"Административно известие");
+ const message=registration?"Отвори „Членове и права“ → „Регистрации и чакащи одобрение“, за да прегледаш заявката.":readable(n.message,"");
+ entry.append(mediaNode("strong",title));if(message)entry.append(mediaNode("p",message));entry.append(mediaNode("small",mosActivityDate(n.created_at)));return entry;
+}
+async function loadNotifications(){
+ if(portal!=="admin"||!hasPermission("can_view_notifications"))return;
+ const container=$("admin-notifications-list"),actor=window.MOS_STATE.user?.id;
+ if(!container||!actor)return;
+ const elevated=canAssignRoles()&&hasPermission("can_view_audit_log");
+ container.textContent="Зареждане на известия…";
+ const [notices,admin]=await Promise.all([
+  supabaseClient.from("mos_admin_notifications").select("id,notification_type,title,message,created_at").order("created_at",{ascending:false}).limit(100),
+  elevated?supabaseClient.rpc("mos_activity_feed",{p_admin:true}):Promise.resolve({data:[]})
+ ]);
+ if(actor!==window.MOS_STATE.user?.id||!hasPermission("can_view_notifications"))return;
+ container.replaceChildren();
+ const canReadAdmin=elevated&&canAssignRoles()&&hasPermission("can_view_audit_log");
+ if(canReadAdmin){
+  const heading=mediaNode("h3","Действия на ръководството");heading.style.cssText="margin:0 0 7px;color:#102747";container.append(heading);
+  if(admin.error)container.append(mediaNode("p","Действията на ръководството не можаха да се заредят. Опитай отново."));
+  else if(!admin.data?.length)container.append(mediaNode("p","Все още няма записани действия."));
+  else for(const log of admin.data)container.append(mosActivityCard(log));
+ }
+ if(notices.error){container.append(mediaNode("p","Известията не можаха да се заредят. Опитай отново."));return;}
+ if(notices.data?.length){
+  if(canReadAdmin)container.append(mediaNode("h3","Други административни известия"));
+  for(const n of notices.data)container.append(mosNotificationCard(n));
+ }else if(!canReadAdmin)container.append(mediaNode("p","Няма известия."));
+}
+async function loadAuditLog(){
+ if(portal!=="admin"||!hasPermission("can_view_audit_log"))return;
+ const container=$("admin-audit-list"),actor=window.MOS_STATE.user?.id;
+ if(!container||!actor)return;container.textContent="Зареждане на дневника…";
+ const {data,error}=await supabaseClient.rpc("mos_activity_feed",{p_admin:false});
+ if(actor!==window.MOS_STATE.user?.id||!hasPermission("can_view_audit_log"))return;
+ container.replaceChildren();
+ if(error){container.textContent="Дневникът не можа да се зареди. Опитай отново.";return;}
+ if(!data?.length){container.textContent="Все още няма записи в дневника.";return;}
+ for(const log of data)container.append(mosActivityCard(log));
 }
 
 /* =====================================================
