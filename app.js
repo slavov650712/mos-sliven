@@ -138,6 +138,7 @@ function canOpenSettings() {
 }
 
 function syncMemberAccess() {
+  syncRoleCatalogEditor();
   const allowed=portal==="admin" && canAssignRoles();
   const tab=document.querySelector('[data-admin-tab="members"]');
   const section=document.querySelector('[data-admin-section="members"]');
@@ -428,7 +429,7 @@ async function loadRestrictedTeam(){
  if(error){if(list)list.textContent="Екипът не се зареди.";return;}
  restrictedTeamPeople=Array.isArray(data)?data:[];
  if(team){const old=team.value;team.replaceChildren(new Option("Избери член",""));
- for(const p of restrictedTeamPeople)team.add(new Option((p.full_name||"Без име")+" – "+roleNames[roleKey(p)],p.id));
+ for(const p of restrictedTeamPeople)team.add(new Option((p.full_name||"Без име")+" – "+roleLabel(p),p.id));
  if(restrictedTeamPeople.some(p=>p.id===old))team.value=old;
  }
  if(list){list.replaceChildren();for(const p of restrictedTeamPeople){const row=document.createElement("p");row.textContent=(p.full_name||"Без име")+" · "+(p.position||"Член")+" – "+(p.is_visible_on_website?"Показва се":"Скрит");list.append(row);}}
@@ -557,6 +558,7 @@ function openRequestedAdminEditor(){
 }
 
 function resetAccess() {
+  mosRoleCatalog.clear();mosRoleAssignments.clear();mosRoleReady=false;
   mosHideStorage();
   sectionEditorGrants={};restrictedTeamPeople=[];
   clearPublicEditButtons();
@@ -725,7 +727,7 @@ function mosRenderProfileCard(user,profile){
  const menu=$("user-menu"),name=$("logged-user-name"),logout=$("logout-button");
  if(!menu||!name||!logout)return;
  const display=String(profile.full_name||user.user_metadata?.full_name||user.user_metadata?.name||user.email||"Потребител").trim()||"Потребител";
- const role=({super_admin:"Главен админ",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член"})[roleKey(profile)]||"Член";
+ const role=roleKey(profile)==="super_admin"?"Главен админ":roleLabel(profile);
  let card=$("mos-profile-card");
  if(!card){
   const style=document.createElement("style");style.id="mos-profile-card-style";style.textContent="\n#user-menu:not([hidden]){display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0}\n#mos-profile-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;background:#f3f6f9;border:1px solid #e4e9ef;border-radius:16px;max-width:100%;min-width:0;color:#15324c;box-sizing:border-box}\n#mos-profile-avatar{height:38px;width:38px;display:grid;place-items:center;background:linear-gradient(145deg,#124263,#0b2f4d);color:white;border-radius:50%;font:700 13px/1 system-ui,sans-serif;letter-spacing:.3px}\n#mos-profile-text{min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left;line-height:1.2}\n#mos-profile-card #logged-user-name{display:block;color:#17324b;font:700 13px/1.3 system-ui,sans-serif;max-width:235px;overflow-wrap:anywhere;white-space:normal;margin:0;padding:0}\n#mos-profile-role{display:block;color:#687b8f;font:500 11px/1.3 system-ui,sans-serif;max-width:235px;overflow-wrap:anywhere}\n#mos-profile-links{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:3px}\n#mos-profile-links:has(>a:not([hidden]),>button:not([hidden])){margin-top:5px}\n#mos-profile-links:not(:has(>a:not([hidden]),>button:not([hidden]))){display:none}\n#mos-profile-links .login-button{display:inline-flex;align-items:center;justify-content:center;border:1px solid #d5e0e9;background:#fff;color:#185789;box-shadow:none;padding:6px 9px;border-radius:8px;min-height:30px;font:700 11px/1.25 system-ui,sans-serif;white-space:nowrap;margin:0;text-decoration:none}\n#mos-profile-links .login-button:hover{background:#e5eff8;transform:none}\n#mos-profile-card #logout-button{color:#17324b;background:#e6ebf0;border:1px solid #dfe5ec;box-shadow:none;padding:8px 10px;font:700 12px/1.25 system-ui,sans-serif;border-radius:10px;min-height:36px;margin:0;white-space:nowrap;transform:none}\n#mos-profile-card #logout-button:hover{background:#dae4ee}\n#mos-profile-card :is(a,button):focus-visible{outline:2px solid #2878c7;outline-offset:2px}\n@media(max-width:900px){#user-menu:not([hidden]){width:100%;justify-content:space-between;gap:8px}#mos-profile-card{width:100%;grid-template-columns:38px minmax(0,1fr) auto;gap:9px;padding:10px;border-radius:14px;order:-1}#mos-profile-card #logged-user-name,#mos-profile-role{width:auto;max-width:none}#mos-profile-links .login-button,#mos-profile-card #logout-button{min-height:42px;font-size:12px}#mos-profile-card #logout-button{align-self:start}}\n@media(max-width:360px){#mos-profile-card{grid-template-columns:32px minmax(0,1fr) auto;gap:6px;padding:8px}#mos-profile-avatar{width:32px;height:32px}#mos-profile-links .login-button{padding:6px 7px}}\n";
@@ -1356,6 +1358,8 @@ async function handleAuthenticatedUser(user) {
     await recordPublicVisitor(true);
     if (revision !== authRevision) return;
     $("membership-request")?.remove();
+    await mosRefreshRoleCatalog(revision);
+    if(revision!==authRevision)return;
     const permissions = await getUserPermissions(profile);
     const grants=await supabaseClient.rpc("mos_editor_grants");
     const mailAccess=await supabaseClient.rpc("mos_post_api",{op:"me"});
@@ -1858,6 +1862,9 @@ if ($("admin-event-form")) {
 
 async function loadMembers() {
   if (!canAssignRoles()) return;
+  const roleRevision=authRevision;
+  await mosRefreshRoleCatalog(roleRevision);
+  if(roleRevision!==authRevision||!canAssignRoles())return;
 
   const { data, error } = await supabaseClient
     .from("profiles")
@@ -1894,7 +1901,7 @@ async function loadMembers() {
       option.value = member.id;
       option.textContent =
         (member.full_name || "Без име") +
-        " – " + roleNames[roleKey(member)];
+        " – " + roleLabel(member);
       element.append(option);
     });
 
@@ -1914,7 +1921,7 @@ async function loadMembers() {
     (data || []).forEach(member => {
       const line = document.createElement("p");
       line.textContent =
-        `${member.full_name || "Без име"} – ${roleNames[roleKey(member)]}`;
+        `${member.full_name || "Без име"} – ${roleLabel(member)}`;
       details.append(line);
     });
   }
@@ -1923,7 +1930,62 @@ async function loadMembers() {
   if ($("stat-members")) $("stat-members").textContent = data.length;
 }
 
-const roleNames = {super_admin:"Супер администратор",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член – без административни права"};
+const roleNames = {super_admin:"Супер администратор",youth:"Админ Младежки дом",mos:"Координатор МОС",member:"Член"};
+let mosRoleCatalog=new Map(),mosRoleAssignments=new Map(),mosRoleReady=false;
+function mosRoleName(key){return mosRoleCatalog.get(key)?.label||roleNames[key]||"Неустановена роля";}
+function roleBase(key){return mosRoleCatalog.get(key)?.base||key;}
+function assignedRoleKey(person){if(!person)return "";const base=roleKey(person),key=mosRoleAssignments.get(person.id);return key&&roleBase(key)===base?key:base;}
+function roleLabel(person){return mosRoleName(assignedRoleKey(person));}
+async function mosRefreshRoleCatalog(revision=authRevision){
+ const {data,error}=await supabaseClient.rpc("mos_roles_get");
+ if(revision!==authRevision)return false;
+ if(error||!Array.isArray(data?.roles)){mosRoleReady=false;return false;}
+ mosRoleCatalog=new Map(data.roles.map(r=>[r.key,r]));
+ mosRoleAssignments=new Map((data.assignments||[]).map(r=>[r.user_id,r.key]));
+ mosRoleReady=true;return true;
+}
+function mosDrawRolePicker(picker){
+ const options=[["","Избери роля"],["super_admin",roleNames.super_admin],["youth",roleNames.youth]];
+ if(mosRoleReady){for(const [key,r] of mosRoleCatalog)options.push([key,r.label]);}
+ else options.push(["mos",roleNames.mos],["member",roleNames.member]);
+ picker.replaceChildren(...options.map(([key,label])=>new Option(label,key)));
+ for(const opt of picker.options)opt.disabled=!allowedRank(opt.value);
+}
+const MOS_ROLE_TEMPLATE_FIELDS=["admin_panel_access","can_manage_news","can_manage_events","can_manage_initiatives","can_manage_gallery","can_manage_team","can_manage_documents","can_view_notifications","can_view_audit_log"];
+function setupRoleCatalogManager(){
+ const anchor=$("admin-profile-view")||$("selected-member-details");if(!anchor||$("mos-role-catalog-editor"))return;
+ const panel=mediaNode("details");panel.id="mos-role-catalog-editor";panel.className="admin-note";panel.hidden=true;
+ const heading=mediaNode("summary","Създаване и редактиране на роли");heading.style.cssText="cursor:pointer;font-weight:700;color:#102747;font-size:17px";
+ panel.append(heading,mediaNode("p","Супер администраторът определя имената и стандартните права. Супер администратор и Админ Младежки дом назначават роли на хора под тяхното ниво. Двете главни роли са защитени."));
+ const form=mediaNode("div");form.style.cssText="display:grid;gap:12px;margin:12px 0";
+ const field=(label,control)=>{const l=mediaNode("label",label);l.style.cssText="display:grid;gap:6px;min-width:0;font-weight:600";control.style.cssText="width:100%;padding:10px;border:1px solid #cbd6e1;border-radius:8px;background:#fff;color:#102747;font:inherit";l.append(control);return l;};
+ const pick=mediaNode("select"),name=mediaNode("input"),base=mediaNode("select");
+ pick.id="mos-role-template-pick";name.id="mos-role-template-name";name.type="text";name.maxLength=60;name.placeholder="Например: Отговорник по проекти";
+ base.id="mos-role-template-base";base.add(new Option("Работна роля (може да има панел)","mos"));base.add(new Option("Членска роля (без панел)","member"));
+ const rights=mediaNode("div");rights.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px";
+ const checks=new Map();
+ for(const key of MOS_ROLE_TEMPLATE_FIELDS){const l=mediaNode("label");l.style.cssText="display:flex;align-items:center;gap:8px;padding:10px;border:1px solid #dce5ed;border-radius:8px;background:white";const check=mediaNode("input");check.type="checkbox";check.dataset.templatePermission=key;l.append(check,document.createTextNode(MOS_ACTIVITY_PERMISSIONS[key]||key));rights.append(l);checks.set(key,check);}
+ const status=mediaNode("p");status.setAttribute("role","status");status.id="mos-role-template-status";
+ const selectTemplate=()=>{const r=mosRoleCatalog.get(pick.value);name.value=r?.label||"";base.value=r?.base||"mos";base.disabled=!!r;for(const [key,box] of checks){box.disabled=base.value==="member"&&!PUBLIC_SECTION_PERMISSIONS.has(key);box.checked=!box.disabled&&r?.defaults?.[key]===true;}status.textContent="";};
+ const refresh=(selected="")=>{pick.replaceChildren(new Option("＋ Създай нова роля",""));for(const [key,r] of mosRoleCatalog)pick.add(new Option(r.label,key));if(mosRoleCatalog.has(selected))pick.value=selected;selectTemplate();save.disabled=!mosRoleReady||!isSuperAdmin();};
+ const save=mediaButton("Запази роля",async()=>{
+  if(!isSuperAdmin()||!mosRoleReady||save.disabled)return;
+  const label=name.value.trim();if(label.length<2){status.textContent="Въведи име на роля.";return;}
+  const defaults={};for(const [key,box] of checks)if(!box.disabled)defaults[key]=box.checked;
+  if(!confirm("Запазване на роля „"+label+"“. Стандартните права ще се предлагат при назначаване; сегашните индивидуални права няма да се променят. Продължи?"))return;
+  save.disabled=true;const revision=authRevision;
+  try{const {data,error}=await supabaseClient.rpc("mos_role_save",{p_key:pick.value||null,p_label:label,p_base:base.value,p_defaults:defaults});if(error)throw error;
+   if(revision!==authRevision||!isSuperAdmin())return;await loadMembers();if(revision!==authRevision)return;refresh(data);showMessage(status,"Ролята е запазена.",true);
+  }catch(e){if(revision===authRevision)showMessage(status,e.message||"Неуспешен запис.");}finally{if(revision===authRevision)save.disabled=!mosRoleReady||!isSuperAdmin();}
+ });
+ pick.addEventListener("change",selectTemplate);base.addEventListener("change",()=>{for(const [key,box] of checks){box.disabled=base.value==="member"&&!PUBLIC_SECTION_PERMISSIONS.has(key);if(box.disabled)box.checked=false;}});
+ form.append(field("Избери роля",pick),field("Име на ролята",name),field("Ниво на достъп",base),mediaNode("strong","Стандартни права"),rights,mediaNode("small","Пощите, регистрациите и управлението на членове остават отделно защитени. При промяна на шаблон текущите индивидуални права не се променят."),save,status);
+ panel.append(form);anchor.after(panel);
+ panel.addEventListener("toggle",async()=>{if(panel.open&&isSuperAdmin()){const revision=authRevision;save.disabled=true;await mosRefreshRoleCatalog(revision);if(revision===authRevision&&isSuperAdmin())refresh(pick.value);}});
+ panel.mosRefresh=refresh;
+}
+function syncRoleCatalogEditor(){const panel=$("mos-role-catalog-editor");if(!panel)return;panel.hidden=!isSuperAdmin();if(panel.hidden){panel.open=false;panel.querySelectorAll("input").forEach(i=>{if(i.type==="checkbox")i.checked=false;else i.value="";});$("mos-role-template-pick")?.replaceChildren();}}
+
 // Read-only administrator directory; the database independently checks both allowed roles.
 let adminProfileRevision=0;
 function clearAdminProfileView(){
@@ -1965,7 +2027,7 @@ function drawAdminProfile(data){
   const photo=mediaNode("span",mosInitials(p.full_name));photo.style.cssText="display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#102747;color:white;font-weight:700;margin:8px 0;overflow:hidden";result.append(photo);
   supabaseClient.rpc("mos_avatar_get",{p_target:p.id}).then(({data:av,error})=>{if(error||!av||!photo.isConnected)return;mosAvatarPaint(photo,av.src,mosInitials(p.full_name));if(av.can_edit){const edit=mediaButton("Промени профилната снимка",()=>mosAvatarDialog(p.id,p.full_name));photo.after(edit);}}).catch(()=>{});
   adminProfileSection(result,"Профил",[
-    ["Име",p.full_name],["Имейл за вход",a.email],["Роля",roleNames[roleKey(p)]||p.role],["Статус",adminProfileStatus(p.status)],
+    ["Име",p.full_name],["Имейл за вход",a.email],["Роля",roleLabel(p)||p.role],["Статус",adminProfileStatus(p.status)],
     ["Идентификатор на потребителя",p.id],["Дата на профила",adminProfileDate(p.created_at)],["Телефон за вход",a.phone],
     ["Регистрация на акаунта",adminProfileDate(a.created_at)],["Последно влизане",adminProfileDate(a.last_sign_in_at)],
     ["Потвърден имейл на",adminProfileDate(a.email_confirmed_at)],["Потвърден телефон на",adminProfileDate(a.phone_confirmed_at)],
@@ -1997,7 +2059,7 @@ async function loadAdminProfileList(){
     if(ticket!==adminProfileRevision||!panel.open||!canAssignRoles()||window.MOS_STATE.user?.id!==actor)return;
     if(error)throw error;
     picker.replaceChildren(new Option("Избери потребител",""));
-    for(const person of data||[])picker.add(new Option((person.full_name||"Без име")+" — "+(roleNames[roleKey(person)]||person.role)+" · "+adminProfileStatus(person.status),person.id));
+    for(const person of data||[])picker.add(new Option((person.full_name||"Без име")+" — "+(roleLabel(person)||person.role)+" · "+adminProfileStatus(person.status),person.id));
     picker.disabled=false;
     if(prev&&Array.from(picker.options).some(o=>o.value===prev)){picker.value=prev;await loadAdminProfileDetails(prev);}
   }catch(err){
@@ -2045,8 +2107,9 @@ function roleLevel(person) {
   return person ? levels[roleKey(person)] || 0 : 0;
 }
 function allowedRank(key) {
-  return canAssignRoles() && ["youth","mos","member"].includes(key) &&
-    levels[key] < roleLevel(window.MOS_STATE.profile);
+  const base=roleBase(key);
+  return canAssignRoles() && ["youth","mos","member"].includes(base) &&
+    levels[base] < roleLevel(window.MOS_STATE.profile);
 }
 function canAssignRoles() {
   if(portal==="editor")return false;
@@ -2117,14 +2180,17 @@ function setupPostChoice(){
 }
 function renderRights() {
   const picker=$("member-role");
-  const admin=["mos","youth"].includes(picker.value);
+  const chosenBase=roleBase(picker.value);
+  const admin=["mos","youth"].includes(chosenBase);
+  const selected=window.MOS_STATE.members.find(m=>m.id===readyMember);
+  const preset=selected&&picker.value!==assignedRoleKey(selected)&&mosRoleCatalog.has(picker.value)?mosRoleCatalog.get(picker.value).defaults:baseline;
   const editable=!!readyMember && readyMember===$("permission-user-select").value && allowedRank(picker.value);
   for(const key of PERMISSION_KEYS){
     const box=permissionBox(key);
     if(!box)continue;
-    const blocked=key==="can_view_registrations" && picker.value!=="youth";
+    const blocked=key==="can_view_registrations" && chosenBase!=="youth";
     const sectionRight=PUBLIC_SECTION_PERMISSIONS.has(key);
-    box.checked=!blocked && (admin||sectionRight) && (key==="can_manage_members" ? picker.value==="youth" : baseline[key]===true);
+    box.checked=!blocked && (admin||sectionRight) && (key==="can_manage_members" ? chosenBase==="youth" : preset?.[key]===true);
     box.disabled=blocked || !editable || (!admin&&!sectionRight) || key==="can_manage_members";
   }
   const mailFlag=$("perm-staff-mail");
@@ -2135,7 +2201,7 @@ function renderRights() {
   }
   $("save-member-permissions").disabled=!editable;
   $("role-help").textContent=!editable ? (picker.value ? "Този профил е защитен." : "Избери одобрен член.") :
-    admin ? "Само Супер администратор и Админ Младежки дом имат достъп до настройките и управлението на роли. Админ МОС няма достъп до регистрации. За качване и избор на файлове отметни съответния раздел. Достъпът до поща се задава отделно." :
+    admin ? "При избор на друга роля се зареждат стандартните права. Можеш да ги редактираш преди запис. Пощата се свързва отделно. Само двете главни роли управляват членовете." :
     "Членът може да има служебна поща и изрично разрешени публични раздели, без административен панел или управление на профили.";
 }
 async function loadMemberPermissions(userId) {
@@ -2147,8 +2213,8 @@ async function loadMemberPermissions(userId) {
   readyMember="";
   baseline={};
   picker.disabled=true;
-  for(const opt of picker.options) opt.disabled=!allowedRank(opt.value);
-  picker.value=person ? roleKey(person) : "";
+  mosDrawRolePicker(picker);
+  picker.value=person ? assignedRoleKey(person) : "";
   renderRights();
   if(!editablePerson(person))return;
   const {data,error}=await supabaseClient.rpc("mos_member_access",{target:userId});
@@ -2175,12 +2241,7 @@ function setupRoles(){
   const label=mediaNode("label","Роля");
   const picker=mediaNode("select");
   picker.id="member-role";
-  for(const [key,name] of Object.entries({"":"Избери роля",...roleNames})){
-    const opt=mediaNode("option",name);
-    opt.value=key;
-    opt.disabled=key==="super_admin"||key==="";
-    picker.append(opt);
-  }
+  mosDrawRolePicker(picker);
   picker.value="";
   picker.disabled=true;
   const help=mediaNode("small");
@@ -2188,7 +2249,7 @@ function setupRoles(){
   label.append(picker);
   select.closest("label").after(label,help);
   const note=$("permissions-status").nextElementSibling;
-  if(note?.classList.contains("admin-note")) note.textContent="Степени от най-висока към най-ниска: Супер администратор → Админ Младежки дом → Админ МОС → Член. Само Супер администратор и Админ Младежки дом могат да управляват роли и права. Всеки от тях може да променя и назначава само роли под своето ниво.";
+  if(note?.classList.contains("admin-note")) note.textContent="Само Супер администратор и Админ Младежки дом назначават роли и индивидуални права на профили под тяхното ниво. Супер администраторът създава и настройва ролите.";
   save.textContent="Запази ролята и правата";
   picker.addEventListener("change",renderRights);
   select.addEventListener("change",()=>{
@@ -2198,27 +2259,27 @@ function setupRoles(){
   });
   save.addEventListener("click", async()=>{
     const person=window.MOS_STATE.members.find(m=>m.id===select.value);
-    const chosen=picker.value;
+    const chosen=picker.value,chosenBase=roleBase(chosen);
     if(save.disabled || !editablePerson(person) || person.id!==readyMember || !allowedRank(chosen))return;
     const rights={};
-    for(const key of PERMISSION_KEYS)rights[key]=(chosen!=="member"||PUBLIC_SECTION_PERMISSIONS.has(key)) && permissionBox(key)?.checked===true;
+    for(const key of PERMISSION_KEYS)rights[key]=(chosenBase!=="member"||PUBLIC_SECTION_PERMISSIONS.has(key)) && permissionBox(key)?.checked===true;
     const mail=$("perm-staff-mail").checked,addresses=mail?[...postSelected]:[];
     if(postReady!==person.id||(mail&&!addresses.length)){showMessage($("permissions-status"),"Избери поне един служебен адрес или изключи достъпа до пощата.");return;}
     rights.staff_mail_access=mail;
     const removed=postExpected.filter(a=>!addresses.includes(a)),added=addresses.filter(a=>!postExpected.includes(a));
     const sharedAdds=added.filter(a=>postOptions.some(x=>x.address===a&&(x.shared_count>0||x.reserved||x.has_history)));
     const mailText=(addresses.length?" Служебни пощи: "+addresses.join(", ")+".":" Без достъп до пощата.")+(removed.length?" Откачени адреси само от този профил (писмата остават): "+removed.join(", ")+".":"")+(sharedAdds.length?"\n\nСПОДЕЛЕНА ПОЩА: "+sharedAdds.join(", ")+". Новият профил ще има достъп до цялата стара и нова кореспонденция, изпращане, архивиране и изтриване на писма. Останалите профили запазват достъпа си. Спряна кутия ще се активира при добавяне.":"");
-    const summary=chosen==="member" ? "Административният панел остава изключен; членът може да редактира само изрично отметнатите публични раздели." :
-      rights.admin_panel_access ? (chosen==="youth" ? "Ще управлява настройките и правата на Админ МОС и Член." : "Няма да има достъп до „Регистрации“, „Настройки“ и „Членове и права“.") :
+    const summary=chosenBase==="member" ? "Административният панел остава изключен; членът може да редактира само изрично отметнатите публични раздели." :
+      rights.admin_panel_access ? (chosenBase==="youth" ? "Ще управлява правата на по-ниските роли." : "Няма да има достъп до „Регистрации“, „Настройки“ и „Членове и права“.") :
       "Достъпът до панела остава изключен.";
-    if(!confirm((person.full_name||person.id)+" → "+roleNames[chosen]+". "+summary+mailText+" Да запазя ли?"))return;
+    if(!confirm((person.full_name||person.id)+" → "+mosRoleName(chosen)+". "+summary+mailText+" Да запазя ли?"))return;
     const status=$("permissions-status");
     save.disabled=select.disabled=picker.disabled=true;
     $("perm-staff-mail").disabled=true; $("post-choice")?.querySelectorAll("button,select").forEach(el=>el.disabled=true);
     const remove=$("end-membership");
     if(remove)remove.disabled=true;
     try{
-      const params={target:person.id,chosen,rights,previous:roleKey(person)};
+      const params={target:person.id,chosen,rights,previous:assignedRoleKey(person)};
       const {error,data}=await supabaseClient.rpc('mos_post_api',{op:'bind',args:{...params,mail,addresses,expected:postExpected,share_confirm:sharedAdds.length>0}});
       if(error||data!==true)throw error||Error("Записът не е потвърден.");
       showMessage(status,"Запазени са ролята и правата на "+(person.full_name||"члена")+".",true);
@@ -2354,7 +2415,7 @@ async function loadTeamAdmin() {
   if(team && !canAssignRoles() && hasPermission("can_manage_team")){
     const previous=team.value;
     team.replaceChildren(new Option("Избери член",""));
-    for(const p of active||[]) team.add(new Option((p.full_name||"Без име")+" – "+roleNames[roleKey(p)],p.id));
+    for(const p of active||[]) team.add(new Option((p.full_name||"Без име")+" – "+roleLabel(p),p.id));
     if(previous && active?.some(p=>p.id===previous)) team.value=previous;
     else if(previous){
       $("admin-member-details-form")?.reset();
@@ -2451,7 +2512,7 @@ if ($("admin-member-details-form")) {
 const MOS_ACTIVITY_SECTIONS=Object.freeze({
  mos_posts:"Новини",mos_events:"Събития",mos_initiatives:"Инициативи",mos_gallery:"Галерия",mos_member_details:"Екип",mos_documents:"Документи",profiles:"Профили",mos_user_permissions:"Индивидуални права",mos_site_settings:"Настройки на сайта",mos_admin_notifications:"Административни известия",mos_profile_avatars:"Профилни снимки",mos_mailbox_permissions:"Служебна поща",mos_r2_media:"Файлове на сайта"
 });
-const MOS_ACTIVITY_ROLES=Object.freeze({super_admin:"Супер админ",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член",system:"Система",unknown:"Неустановена роля"});
+const MOS_ACTIVITY_ROLES=Object.freeze({super_admin:"Супер админ",youth:"Админ Младежки дом",mos:"Координатор МОС",member:"Член",system:"Система",unknown:"Неустановена роля"});
 const MOS_ACTIVITY_PERMISSIONS=Object.freeze({
  admin_panel_access:"Административен панел",staff_mail_access:"Служебна поща",can_manage_news:"Управление на новини",can_manage_events:"Управление на събития",can_manage_initiatives:"Управление на инициативи",can_manage_gallery:"Управление на галерия",can_manage_team:"Управление на екипа",can_manage_documents:"Управление на документи",can_view_registrations:"Преглед на регистрации",can_manage_members:"Управление на членове",can_view_notifications:"Административни известия",can_view_audit_log:"Дневник на действията"
 });
@@ -2467,12 +2528,12 @@ function mosActivityDetails(log){
  const person=log.target_name?" за "+log.target_name:"";
  const section=mosActivityLabel(MOS_ACTIVITY_SECTIONS,log.target_type,"Сайт");
  const act=mosActivityLabel({INSERT:"Създаване",UPDATE:"Редактиране",DELETE:"Изтриване",CREATE:"Създаване"} ,log.action,"Действие");
- const role=v=>mosActivityLabel(MOS_ACTIVITY_ROLES,v,"Неустановена роля");
+ const role=v=>mosRoleCatalog.get(v)?.label||mosActivityLabel(MOS_ACTIVITY_ROLES,v,"Неустановена роля");
  let title=act+" · "+section;const lines=[];
  switch(d.event){
   case "role_permissions":{
    title="Променени роля и права"+person;
-   if(d.before!=null&&d.after!=null)lines.push(d.before===d.after?"Роля: "+role(d.after)+" (без промяна).":"Роля: от "+role(d.before)+" на "+role(d.after)+".");
+   if(d.before!=null&&d.after!=null){const before=typeof d.before_name==="string"?d.before_name:role(d.before),after=typeof d.after_name==="string"?d.after_name:role(d.after);lines.push(d.before===d.after?"Роля: "+after+" (без промяна).":"Роля: от "+before+" на "+after+".");}
    if(d.rights&&typeof d.rights==="object"){
     const yes=[],no=[];for(const [key,name] of Object.entries(MOS_ACTIVITY_PERMISSIONS)){if(d.rights[key]===true)yes.push(name);else if(d.rights[key]===false)no.push(name);}
     if(yes.length)lines.push("Разрешени права: "+yes.join(", ")+".");
@@ -3401,6 +3462,7 @@ if(portal==="editor"){
 if (portal === "admin") {
   setupRoles();
   setupAdminProfileView();
+  setupRoleCatalogManager();
   setupMemberHub();
   syncMemberAccess();
   setupMedia();
