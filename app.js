@@ -2882,7 +2882,16 @@ async function checkExistingSession() {
 ===================================================== */
 
 // Медия за публичния сайт
-const mediaBucket = supabaseClient.storage.from("mos-media");
+const mediaBucket = supabaseClient.storage.from("mos-media"); // legacy backup and old links only
+const R2_MEDIA_ORIGIN = "https://mos-sliven-media.slavov650712.workers.dev";
+function r2MediaUrl(path){return R2_MEDIA_ORIGIN+"/media/"+path.split("/").map(encodeURIComponent).join("/");}
+async function uploadR2Media(path,file){
+  const {data,error}=await supabaseClient.auth.getSession();
+  if(error||!data?.session?.access_token)throw Error("Влез отново, за да качиш файл.");
+  const response=await fetch(R2_MEDIA_ORIGIN+"/upload/"+path.split("/").map(encodeURIComponent).join("/"),{method:"PUT",headers:{"Authorization":"Bearer "+data.session.access_token,"Content-Type":file.type},body:file});
+  if(!response.ok){const result=await response.json().catch(()=>({}));throw Error(result.message||"Качването в Cloudflare R2 не е успешно ("+response.status+").");}
+  return r2MediaUrl(path);
+}
 const selections = new Map();
 const formats = {
   "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp",
@@ -2955,7 +2964,7 @@ function chooseMedia(folder, imagesOnly, add) {
     }
     grid.textContent="Зареждане…";
     try{
-      const {data,error}=await supabaseClient.rpc(portal==="editor"?"mos_section_file_index":"mos_file_index",{area:path,page_start:offset});
+      const {data,error}=await supabaseClient.rpc("mos_r2_file_index",{area:path,page_start:offset});
       if(error)throw error;
       if(n!==current||!d.open||!canMedia(folder)||!canMedia(path))return;
       grid.replaceChildren();
@@ -2963,7 +2972,7 @@ function chooseMedia(folder, imagesOnly, add) {
         const full=row.path,ext=full.split(".").pop().toLowerCase();
         const type=Object.hasOwn(formats,row.mime)?row.mime:Object.keys(formats).find(t=>formats[t]===ext||(ext==="jpeg"&&t==="image/jpeg"));
         if(!type||(imagesOnly&&!type.startsWith("image/")))continue;
-        const file={path:full,name:full.split("/").pop(),type,url:mediaBucket.getPublicUrl(full).data.publicUrl};
+        const file={path:full,name:full.split("/").pop(),type,url:row.provider==="r2"?r2MediaUrl(full):mediaBucket.getPublicUrl(full).data.publicUrl};
         const tile=mediaNode("div");
         tile.append(displayFile(file,file.name,true),mediaNode("p",[row.author,new Date(row.uploaded).toLocaleDateString("bg-BG")].filter(Boolean).join(" · ")),mediaButton("Избери",()=>{
           if(canMedia(folder)&&canMedia(path))add(file);
@@ -3029,10 +3038,9 @@ function mediaControl(key,folder,single=false) {
         if(!canMedia(folder)||owner!==window.MOS_STATE.user?.id)throw Error("Променен достъп.");
         status.textContent="Качване "+(i+1)+" от "+files.length+"…";
         const path=folder+"/"+owner+"/"+crypto.randomUUID()+"."+formats[f.type];
-        const {error}=await mediaBucket.upload(path,f,{contentType:f.type,upsert:false});
-        if(error)throw error;
+        const mediaUrl=await uploadR2Media(path,f);
         if(owner!==window.MOS_STATE.user?.id || (folder==="team"&&member!==$("team-user-select").value))throw Error("Изборът е променен. Файлът е в хранилището.");
-        add({name:f.name,path,type:f.type,url:mediaBucket.getPublicUrl(path).data.publicUrl});
+        add({name:f.name,path,type:f.type,url:mediaUrl});
       }
     }catch(e){status.textContent="Качването спря. "+e.message;}
     finally{busy=false;input.value="";input.disabled=upload.disabled=pick.disabled=false;}
@@ -3040,7 +3048,7 @@ function mediaControl(key,folder,single=false) {
   const actions=mediaNode("div");
   actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px";
   actions.append(upload,pick);
-  preview.before(mediaNode("small","До 50 MB на файл. След качване всеки с линка може да отвори файла, дори при чернова."),actions,status);
+  preview.before(mediaNode("small","Cloudflare R2 · до 50 MB на файл · общ лимит 9 GB. След качване всеки с линка може да отвори файла, дори при чернова."),actions,status);
   form.addEventListener("submit",e=>{
     if(busy||input.files.length||!canMedia(folder)){
       e.preventDefault();e.stopImmediatePropagation();
