@@ -3621,3 +3621,65 @@ if (portal === 'site') {
  new MutationObserver(sync).observe(container,{childList:true});
  sync();
 })();
+
+// MOS site lock: server-verified status and dashboard control.
+(() => {
+ const db=window.MOS_DB;
+ if(!db) return;
+ const googlePortal=new URLSearchParams(location.search).get('portal')==='google';
+ let blocked=false, busy=false, changing=false, last=null;
+ const gate=document.createElement('dialog');
+ gate.id='mos-site-lock-gate';
+ gate.style.cssText='position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:24px;background:#f3f7fb;color:#102747;box-sizing:border-box;overflow:auto';
+ gate.innerHTML='<div style="min-height:75vh;display:grid;place-items:center"><section style="width:min(100%,520px);box-sizing:border-box;background:white;border:1px solid #dfe8f1;border-radius:20px;padding:32px;text-align:center;box-shadow:0 12px 40px #10274716"><h2 style="margin:0 0 16px">МОС – Сливен</h2><h1 id="mos-lock-heading" style="font-size:clamp(24px,5vw,36px)">Проверяваме достъпа…</h1><p id="mos-lock-note" style="margin:18px 0;line-height:1.6"></p><a id="mos-lock-login" class="button button-primary" href="/?portal=google" target="_blank" rel="noopener" style="display:inline-block;background:#145ba3;color:white;padding:13px 28px;border-radius:10px;text-decoration:none;font-weight:700">Вход с Google</a></section></div>';
+ gate.addEventListener('cancel',e=>e.preventDefault());
+ document.body.append(gate);
+ function showGate(locked, message){
+  if(googlePortal)return;
+  blocked=locked;
+  gate.querySelector('#mos-lock-heading').textContent=locked?'Сайтът е временно заключен':'Проверяваме достъпа…';
+  gate.querySelector('#mos-lock-note').textContent=message||'';
+  gate.querySelector('#mos-lock-login').hidden=!locked;
+  if(!gate.open)gate.showModal();
+ }
+ function hideGate(){if(gate.open)gate.close();}
+ if(!googlePortal)showGate(false,'Моля, изчакайте.');
+ function renderCard(state){
+  const dash=document.querySelector('[data-admin-section="dashboard"]');
+  let card=document.getElementById('mos-site-lock-control');
+  if(!dash||portal!=='admin'||!state?.can_manage||!window.MOS_ACCESS?.adminPanel){card?.remove();return;}
+  if(!card){
+   card=document.createElement('section');card.id='mos-site-lock-control';
+   card.style.cssText='margin:12px 0 24px;padding:22px;border:1px solid #dce6ee;border-radius:16px;background:#fff;color:#102747';
+   card.innerHTML='<h3 style="margin:0 0 10px">Управление на достъпа</h3><p style="margin:0 0 12px">Статус: <strong data-lock-status></strong></p><p style="font-size:14px;line-height:1.5;margin:0 0 16px">Заключва сайта, панела и служебната поща за останалите. Новите писма продължават да пристигат.</p><button type="button" class="button button-primary" data-lock-button></button><p role="status" style="margin:10px 0 0"></p>';
+   dash.prepend(card);
+   card.querySelector('button').onclick=async()=>{
+    if(changing||!last?.can_manage)return;
+    const next=!last.locked;
+    if(!confirm(next?'Да заключим ли сайта, панела и пощата за всички освен Супер администратор и Админ Младежки дом?':'Да отключим ли сайта за всички според правата им?'))return;
+    changing=true;const button=card.querySelector('button'),note=card.querySelector('[role=status]');button.disabled=true;
+    try{const {data,error}=await db.rpc('mos_set_site_lock',{p_locked:next});if(error||data?.locked!==next)throw Error(error?.message||'Промяната не е потвърдена.');last=data;renderCard(data);note.textContent=next?'Сайтът е заключен.':'Сайтът е отключен.';}catch(e){note.textContent=e.message;}finally{changing=false;button.disabled=false;void refresh();}
+   };
+  }
+  const button=card.querySelector('button');card.querySelector('[data-lock-status]').textContent=state.locked?'Заключен':'Отключен';button.textContent=state.locked?'Отключи сайта':'Заключи сайта';button.style.cssText='background:'+(state.locked?'#08775f':'#a62938')+';color:white;border:0;border-radius:9px;padding:12px 18px;font-weight:700;cursor:pointer';button.disabled=changing;
+ }
+ async function refresh(){
+  if(busy||changing)return;busy=true;
+  try{
+   const {data,error}=await db.rpc('mos_site_lock_status');
+   if(error||typeof data?.locked!=='boolean')throw Error('Проверката е недостъпна.');
+   const wasBlocked=blocked;last=data;
+   renderCard(data);
+   if(data.locked&&!data.can_manage){showGate(true,'Достъп имат само Супер администратор и Админ Младежки дом. Можете да влезете с упълномощен Google профил.');}
+   else{blocked=false;hideGate();if(wasBlocked&&!data.locked&&!googlePortal)location.reload();}
+  }catch(e){
+   if(last?.locked&&!last.can_manage)showGate(true,'Сайтът е заключен.');
+   else if(!last){hideGate();}
+   const card=document.getElementById('mos-site-lock-control');if(card){card.querySelector('button').disabled=true;card.querySelector('[role=status]').textContent='Статусът временно не е достъпен.';}
+  }finally{busy=false;}
+ }
+ setInterval(refresh,8000);
+ window.addEventListener('focus',refresh);
+ db.auth.onAuthStateChange(()=>setTimeout(refresh,100));
+ void refresh();
+})();
