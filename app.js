@@ -588,6 +588,113 @@ function showLoggedOutMenu() {
   syncSettingsAccess();
 }
 
+
+// Единен аватар за профила, пощата и администраторския преглед.
+let mosOwnAvatar={id:null,src:null,external:false}, mosAvatarRefreshBusy=false;
+let mosStorageInfo=null, mosStorageBusy=false;
+function mosSafeAvatar(src){
+ if(typeof src!=="string")return null;
+ if(src.length<=70000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(src))return src;
+ try{const u=new URL(src);if(src.length<=2048&&u.protocol==="https:"&&/^lh[3-6]\.googleusercontent\.com$/.test(u.hostname)&&!u.username&&!u.password&&!u.port)return u.href}catch{}
+ return null;
+}
+function mosAvatarPaint(node,src,initials="МОС"){
+ if(!node)return;
+ node.replaceChildren(document.createTextNode(initials||"МОС"));
+ const safe=mosSafeAvatar(src);if(!safe)return;
+ const img=document.createElement("img");img.alt="";img.referrerPolicy="no-referrer";img.decoding="async";img.style.cssText="display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;";
+ img.onerror=()=>{if(img.parentNode===node)node.replaceChildren(document.createTextNode(initials||"МОС"));};
+ node.style.overflow="hidden";node.replaceChildren(img);img.src=safe;
+}
+function mosInitials(name){return String(name||"МОС").trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||"").join("").toLocaleUpperCase("bg-BG")||"МОС";}
+async function refreshMosOwnAvatar(){
+ const actor=window.MOS_STATE?.user?.id;if(!actor||window.MOS_STATE?.profile?.status!=="approved"){mosOwnAvatar={id:null,src:null,external:false};return;}
+ if(mosAvatarRefreshBusy)return;mosAvatarRefreshBusy=true;
+ try{
+  const {data,error}=await supabaseClient.rpc("mos_avatar_get",{p_target:actor});
+  if(error||!data||window.MOS_STATE?.user?.id!==actor)return;
+  mosOwnAvatar={id:actor,src:data.src,external:data.external===true};
+  const name=window.MOS_STATE.profile?.full_name||window.MOS_STATE.user?.user_metadata?.name;
+  mosAvatarPaint($("mos-profile-avatar"),data.src,mosInitials(name));
+  const mailRoot=document.querySelector('[data-mos-own-mail-avatar]');
+  if(mailRoot)mosAvatarPaint(mailRoot,data.src,mosInitials(name));
+ }catch{}finally{mosAvatarRefreshBusy=false;}
+}
+async function mosAvatarFile(file){
+ if(!file||!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type)||file.size>10*1024*1024)throw Error("Избери снимка JPG, PNG, WEBP, GIF или AVIF до 10 MB.");
+ const objectUrl=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=objectUrl;await img.decode();
+  if(!img.naturalWidth||!img.naturalHeight)throw Error("Невалидна снимка.");
+  const canvas=document.createElement("canvas");canvas.width=canvas.height=192;
+  const ctx=canvas.getContext("2d");ctx.fillStyle="#ffffff";ctx.fillRect(0,0,192,192);
+  const size=Math.min(img.naturalWidth,img.naturalHeight);
+  ctx.drawImage(img,(img.naturalWidth-size)/2,(img.naturalHeight-size)/2,size,size,0,0,192,192);
+  for(const q of [.9,.78,.62,.48,.32]){const data=canvas.toDataURL("image/jpeg",q);if(data.length<=70000&&mosSafeAvatar(data))return data;}
+  throw Error("Снимката не можа да се намали.");
+ }finally{URL.revokeObjectURL(objectUrl);}
+}
+function mosChooseAvatarFile(cb){
+ const input=document.createElement("input");input.type="file";input.accept="image/jpeg,image/png,image/webp,image/gif,image/avif";input.style.display="none";document.body.append(input);
+ input.onchange=async()=>{try{if(input.files?.[0])await cb(await mosAvatarFile(input.files[0]));}catch(e){alert(e.message||"Снимката не можа да бъде записана.");}finally{input.remove();}};
+ input.addEventListener("cancel",()=>input.remove(),{once:true});input.click();
+}
+async function mosAvatarDialog(target,name){
+ const actor=window.MOS_STATE?.user?.id;if(!actor)return;
+ const {data,error}=await supabaseClient.rpc("mos_avatar_get",{p_target:target});
+ if(error||!data?.can_edit||window.MOS_STATE?.user?.id!==actor){alert("Нямаш разрешение за промяна на този аватар.");return;}
+ const self=actor===target;
+ const d=document.createElement("dialog");d.className="mos-avatar-dialog";d.style.cssText="margin:auto;width:min(440px,93vw);max-height:85vh;overflow:auto;padding:20px;border:1px solid #dfe7ed;border-radius:16px;background:white;color:#102747;box-sizing:border-box";document.body.append(d);
+ const heading=mediaNode("h3",self?"Моята профилна снимка":"Профилна снимка · "+(name||"Потребител"));
+ const portrait=mediaNode("span",mosInitials(name));portrait.style.cssText="display:grid;place-items:center;width:84px;height:84px;border-radius:50%;background:#102747;color:white;font-size:26px;font-weight:700;margin:12px auto;overflow:hidden";
+ mosAvatarPaint(portrait,data.src,mosInitials(name));
+ const status=mediaNode("p","Снимката се показва само на одобрени членове на МОС.");status.setAttribute("role","status");
+ const group=mediaNode("div");group.style.cssText="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0";
+ let busy=false;
+ async function save(mode,photo=null){
+  if(busy||window.MOS_STATE?.user?.id!==actor)return;busy=true;status.textContent="Записване…";
+  try{
+   const r=await supabaseClient.rpc("mos_avatar_save",{p_target:target,p_mode:mode,p_photo:photo});if(r.error||!r.data)throw Error(r.error?.message||"Снимката не е записана.");
+   const fresh=await supabaseClient.rpc("mos_avatar_get",{p_target:target});if(fresh.error||!fresh.data)throw Error("Обнови профила.");
+   mosAvatarPaint(portrait,fresh.data.src,mosInitials(name));if(self&&d.open){external.checked=false;external.disabled=!fresh.data.src;}
+   if(self)void refreshMosOwnAvatar();
+   status.textContent="Снимката е записана. Разрешението за външен подпис е изключено, докато собственикът не го включи отново.";
+  }catch(e){status.textContent=e.message;}finally{busy=false;}
+ }
+ group.append(mediaButton("Качи снимка",()=>mosChooseAvatarFile(photo=>save("custom",photo))),mediaButton("Използвай Google",()=>save("google")),mediaButton("Само инициали",()=>save("initials")));
+ const external=document.createElement("input");external.type="checkbox";external.checked=data.external===true;external.disabled=!data.src;
+ if(self){
+  const label=mediaNode("label");label.style.cssText="display:flex;gap:8px;align-items:flex-start;padding:12px;background:#edf6ff;border-radius:8px";label.append(external,mediaNode("span","Разрешавам моята снимка да се вгражда в подписа при изпращане към външни имейли."));
+  external.onchange=async()=>{const wanted=external.checked;external.disabled=true;const r=await supabaseClient.rpc("mos_avatar_opt_in",{p_allowed:wanted});if(r.error||!r.data){external.checked=!wanted;status.textContent=r.error?.message||"Разрешението не е записано.";}else{status.textContent=wanted?"Разрешението е включено.":"Разрешението е изключено.";void refreshMosOwnAvatar();}external.disabled=false;};
+  d.append(heading,portrait,group,label,mediaNode("small","Външните получатели могат да запазят снимката от подписа. Дали ще се покаже зависи от тяхната поща."),status);
+ }else d.append(heading,portrait,group,status);
+ d.append(mediaButton("Затвори",()=>d.close()));d.onclose=()=>{d.remove();if(self)void refreshMosOwnAvatar();};d.showModal();
+}
+function mosBytes(n){n=Number(n)||0;return n>=1000000000?(n/1000000000).toLocaleString("bg-BG",{maximumFractionDigits:2})+" GB":n>=1000000?(n/1000000).toLocaleString("bg-BG",{maximumFractionDigits:2})+" MB":n>0?(n/1000).toLocaleString("bg-BG",{maximumFractionDigits:1})+" KB":"0 B";}
+function mosDrawStorage(target){
+ if(!target)return;target.replaceChildren();const info=mosStorageInfo;
+ const caption=mediaNode("span",info?"Файлове: "+mosBytes(info.used_bytes)+" / "+mosBytes(info.limit_bytes)+" · свободни "+mosBytes(Math.max(0,info.limit_bytes-info.used_bytes)):"Файлове в R2: общ лимит 9 GB · зареждане…");
+ caption.style.cssText="font-weight:600;overflow-wrap:anywhere";
+ const progress=mediaNode("progress");progress.max=info?.limit_bytes||9000000000;progress.value=info?.used_bytes||0;progress.setAttribute("aria-label","Използвана памет за снимки и видеоклипове");progress.style.cssText="width:clamp(75px,18vw,180px);height:9px;accent-color:#07866b;max-width:100%";
+ const limit=mediaNode("small","10 GB безплатна квота; 9 GB лимит на сайта");limit.style.cssText="color:inherit;opacity:.8";
+ target.append(caption,progress,limit);
+}
+async function mosRefreshStorage(){
+ if(mosStorageBusy)return;mosStorageBusy=true;
+ try{const {data,error}=await supabaseClient.rpc("mos_site_storage_usage");if(!error&&data&&Number(data.limit_bytes)===9000000000)mosStorageInfo=data;
+ mosDrawStorage($("mos-storage-meter"));
+ }catch{}finally{mosStorageBusy=false;}
+}
+function mosSetupStorage(){
+ if($("mos-storage-meter"))return;const header=document.querySelector("header.header");if(!header)return;
+ const meter=mediaNode("div");meter.id="mos-storage-meter";meter.setAttribute("aria-label","Обща памет на сайта");meter.style.cssText="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 12px;padding:8px 14px;background:#edf6f5;color:#103d40;border-bottom:1px solid #d4e5e3;font:12px/1.35 system-ui,sans-serif;text-align:center";
+ header.after(meter);mosDrawStorage(meter);void mosRefreshStorage();
+}
+document.addEventListener("DOMContentLoaded",mosSetupStorage);
+if(document.readyState!=="loading")setTimeout(mosSetupStorage,0);
+setInterval(()=>{if(document.visibilityState==="visible"){void mosRefreshStorage();void refreshMosOwnAvatar();}},45000);
+window.addEventListener("focus",()=>{void mosRefreshStorage();void refreshMosOwnAvatar();});
+
 function mosRenderProfileCard(user,profile){
  const menu=$("user-menu"),name=$("logged-user-name"),logout=$("logout-button");
  if(!menu||!name||!logout)return;
@@ -595,7 +702,7 @@ function mosRenderProfileCard(user,profile){
  const role=({super_admin:"Главен админ",youth:"Админ Младежки дом",mos:"Админ МОС",member:"Член"})[roleKey(profile)]||"Член";
  let card=$("mos-profile-card");
  if(!card){
-  const style=document.createElement("style");style.id="mos-profile-card-style";style.textContent="\n#user-menu:not([hidden]){display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0}\n#mos-profile-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;background:#f3f6f9;border:1px solid #e4e9ef;border-radius:16px;max-width:100%;min-width:0;color:#15324c;box-sizing:border-box}\n#mos-profile-avatar{height:38px;width:38px;display:grid;place-items:center;background:linear-gradient(145deg,#124263,#0b2f4d);color:white;border-radius:50%;font:700 13px/1 system-ui,sans-serif;letter-spacing:.3px}\n#mos-profile-text{min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left;line-height:1.2}\n#mos-profile-card #logged-user-name{display:block;color:#17324b;font:700 13px/1.3 system-ui,sans-serif;max-width:235px;overflow-wrap:anywhere;white-space:normal;margin:0;padding:0}\n#mos-profile-role{display:block;color:#687b8f;font:500 11px/1.3 system-ui,sans-serif;max-width:235px;overflow-wrap:anywhere}\n#mos-profile-links{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:3px}\n#mos-profile-links:has(>a:not([hidden])){margin-top:5px}\n#mos-profile-links:not(:has(>a:not([hidden]))){display:none}\n#mos-profile-links .login-button{display:inline-flex;align-items:center;justify-content:center;border:1px solid #d5e0e9;background:#fff;color:#185789;box-shadow:none;padding:6px 9px;border-radius:8px;min-height:30px;font:700 11px/1.25 system-ui,sans-serif;white-space:nowrap;margin:0;text-decoration:none}\n#mos-profile-links .login-button:hover{background:#e5eff8;transform:none}\n#mos-profile-card #logout-button{color:#17324b;background:#e6ebf0;border:1px solid #dfe5ec;box-shadow:none;padding:8px 10px;font:700 12px/1.25 system-ui,sans-serif;border-radius:10px;min-height:36px;margin:0;white-space:nowrap;transform:none}\n#mos-profile-card #logout-button:hover{background:#dae4ee}\n#mos-profile-card :is(a,button):focus-visible{outline:2px solid #2878c7;outline-offset:2px}\n@media(max-width:900px){#user-menu:not([hidden]){width:100%;justify-content:space-between;gap:8px}#mos-profile-card{width:100%;grid-template-columns:38px minmax(0,1fr) auto;gap:9px;padding:10px;border-radius:14px;order:-1}#mos-profile-card #logged-user-name,#mos-profile-role{width:auto;max-width:none}#mos-profile-links .login-button,#mos-profile-card #logout-button{min-height:42px;font-size:12px}#mos-profile-card #logout-button{align-self:start}}\n@media(max-width:360px){#mos-profile-card{grid-template-columns:32px minmax(0,1fr) auto;gap:6px;padding:8px}#mos-profile-avatar{width:32px;height:32px}#mos-profile-links .login-button{padding:6px 7px}}\n";
+  const style=document.createElement("style");style.id="mos-profile-card-style";style.textContent="\n#user-menu:not([hidden]){display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0}\n#mos-profile-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;background:#f3f6f9;border:1px solid #e4e9ef;border-radius:16px;max-width:100%;min-width:0;color:#15324c;box-sizing:border-box}\n#mos-profile-avatar{height:38px;width:38px;display:grid;place-items:center;background:linear-gradient(145deg,#124263,#0b2f4d);color:white;border-radius:50%;font:700 13px/1 system-ui,sans-serif;letter-spacing:.3px}\n#mos-profile-text{min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left;line-height:1.2}\n#mos-profile-card #logged-user-name{display:block;color:#17324b;font:700 13px/1.3 system-ui,sans-serif;max-width:235px;overflow-wrap:anywhere;white-space:normal;margin:0;padding:0}\n#mos-profile-role{display:block;color:#687b8f;font:500 11px/1.3 system-ui,sans-serif;max-width:235px;overflow-wrap:anywhere}\n#mos-profile-links{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:3px}\n#mos-profile-links:has(>a:not([hidden]),>button:not([hidden])){margin-top:5px}\n#mos-profile-links:not(:has(>a:not([hidden]),>button:not([hidden]))){display:none}\n#mos-profile-links .login-button{display:inline-flex;align-items:center;justify-content:center;border:1px solid #d5e0e9;background:#fff;color:#185789;box-shadow:none;padding:6px 9px;border-radius:8px;min-height:30px;font:700 11px/1.25 system-ui,sans-serif;white-space:nowrap;margin:0;text-decoration:none}\n#mos-profile-links .login-button:hover{background:#e5eff8;transform:none}\n#mos-profile-card #logout-button{color:#17324b;background:#e6ebf0;border:1px solid #dfe5ec;box-shadow:none;padding:8px 10px;font:700 12px/1.25 system-ui,sans-serif;border-radius:10px;min-height:36px;margin:0;white-space:nowrap;transform:none}\n#mos-profile-card #logout-button:hover{background:#dae4ee}\n#mos-profile-card :is(a,button):focus-visible{outline:2px solid #2878c7;outline-offset:2px}\n@media(max-width:900px){#user-menu:not([hidden]){width:100%;justify-content:space-between;gap:8px}#mos-profile-card{width:100%;grid-template-columns:38px minmax(0,1fr) auto;gap:9px;padding:10px;border-radius:14px;order:-1}#mos-profile-card #logged-user-name,#mos-profile-role{width:auto;max-width:none}#mos-profile-links .login-button,#mos-profile-card #logout-button{min-height:42px;font-size:12px}#mos-profile-card #logout-button{align-self:start}}\n@media(max-width:360px){#mos-profile-card{grid-template-columns:32px minmax(0,1fr) auto;gap:6px;padding:8px}#mos-profile-avatar{width:32px;height:32px}#mos-profile-links .login-button{padding:6px 7px}}\n";
   if(!$("mos-profile-card-style"))document.head.append(style);
   card=document.createElement("div");card.id="mos-profile-card";
   const avatar=document.createElement("span");avatar.id="mos-profile-avatar";avatar.setAttribute("aria-hidden","true");
@@ -603,10 +710,11 @@ function mosRenderProfileCard(user,profile){
   const roleNode=document.createElement("small");roleNode.id="mos-profile-role";
   const shortcuts=document.createElement("div");shortcuts.id="mos-profile-links";
   for(const id of ["admin-panel-nav-link","staff-mail-nav-link"]){const link=$(id);if(link)shortcuts.append(link);}
+  const photoButton=document.createElement("button");photoButton.type="button";photoButton.className="login-button";photoButton.id="mos-my-photo";photoButton.textContent="Профилна снимка";photoButton.onclick=()=>{const current=window.MOS_STATE?.user;if(current)void mosAvatarDialog(current.id,window.MOS_STATE.profile?.full_name||current.user_metadata?.name);};shortcuts.append(photoButton);
   textBox.append(name,roleNode,shortcuts);card.append(avatar,textBox,logout);menu.append(card);
  }
  const initials=display.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||"").join("").toLocaleUpperCase("bg-BG");
- $("mos-profile-avatar").textContent=initials||"МОС";
+ mosAvatarPaint($("mos-profile-avatar"),mosOwnAvatar.id===user.id?mosOwnAvatar.src:null,initials||"МОС");
  name.textContent=display+" (Ти)";name.title=display+" (Ти)";
  $("mos-profile-role").textContent=role;$("mos-profile-role").title=role;
  const presence=$("mos-site-presence");if(presence&&presence.parentNode===menu)menu.insertBefore(presence,card);
@@ -628,6 +736,7 @@ function showLoggedInMenu(user, profile, permissions, mailboxes) {
   window.MOS_STATE.user = user;
   window.MOS_STATE.profile = profile;
   window.MOS_STATE.loading = false;
+  void refreshMosOwnAvatar();
 
   if ($("admin-panel-nav-link")) {
     $("admin-panel-nav-link").hidden =
@@ -791,7 +900,7 @@ css.textContent += ".letter-entry{border-bottom:1px solid #e3eaee;display:flex;f
 css.textContent += ".bulk-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0;padding:10px 12px;border:1px solid #dce5eb;border-radius:10px;background:#f4f8fa}.bulk-tools button{font-size:12px;padding:7px 10px}.select-label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}.bulk-count{font-size:12px;color:#52687a;font-weight:600}.bulk-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.bulk-tools input[type=checkbox],.letter-select input[type=checkbox]{display:block;appearance:auto;width:18px;height:18px;margin:0;padding:0;accent-color:#08775f;cursor:pointer}.letter-entry{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:stretch}.letter-entry.selected{background:#e5f4ed}.letter-entry.selected .letter{background:#e5f4ed}.letter-select{grid-column:1;grid-row:1/3;display:flex;justify-content:center;align-items:center;min-height:44px;cursor:pointer}.letter-entry .letter{grid-column:2;grid-row:1}.letter-entry .letter-controls{grid-column:2;grid-row:2}.bulk-tools [hidden]{display:none!important}@media(max-width:650px){.letter-entry{grid-template-columns:34px minmax(0,1fr)}.bulk-actions{margin-left:0;width:100%}.letter-entry .letter-controls{padding-left:6px}.letter-entry .letter{padding-left:8px}.bulk-tools{padding:9px;gap:7px}}";
 css.textContent += "@media(max-width:650px){:host{border-radius:12px}header{padding:12px;gap:8px}header b{font-size:18px}#identity{max-width:100%;margin-left:0;text-align:left;width:100%}#account-name{overflow-wrap:anywhere}main{padding:7px;gap:9px}section{padding:12px;min-height:280px}.letterlist{margin-left:-12px;margin-right:-12px}.letter{padding:10px 9px}.letter-controls button,.bulk-tools button{min-height:36px}nav>button{min-height:44px}.row button{min-height:42px}.toolbar input,input,textarea{font-size:16px}.mail-body{overflow-x:auto}.mail-body img{max-width:100%;height:auto}.usage{padding:10px}h2{font-size:20px;overflow-wrap:anywhere}}";
 const findNode=s=>shadow.querySelector(s), box=findNode('article'),nav=findNode('nav'),acct=findNode('#account'),out=findNode('output');
-let user='',epoch=0, contacts={}, usageBox=null,chosenBox='',busyActions=0; const folderButtons={};
+let user='',epoch=0, contacts={}, avatars={}, usageBox=null,chosenBox='',busyActions=0; const folderButtons={};
 const names={inbox:'Входящи',sent:'Изпратени',draft:'Чернови',saved:'Запазени',archive:'Архив',trash:'Кошче'};
 function el(parent,tag,text=''){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
 function btn(p,t,fn,cls=''){const b=el(p,'button',t);b.type='button';b.className=cls;b.onclick=async()=>{b.disabled=true;busyActions++;out.textContent='';try{await fn()}catch(err){out.textContent=err.message}finally{busyActions--;b.disabled=false}};return b}
@@ -810,6 +919,8 @@ function start(t){epoch++;box.replaceChildren();out.textContent='';el(box,'h2',t
   if(!available.length)throw Error('Няма активна кутия.');
   const chosen=available.find(b=>b.address===preferredAddress)||available[0];
   chosenBox=chosen.address;acct.textContent=chosenBox;findNode('#account-name').textContent=chosen.name||'Моят профил';
+  const whoAvatar=el(findNode('#identity'),'span');whoAvatar.className='avatar';whoAvatar.style.cssText='display:inline-grid;place-items:center;overflow:hidden;width:38px;height:38px;margin-top:6px;border-radius:50%;background:#f0f5f8;color:#102747';whoAvatar.setAttribute('data-mos-own-mail-avatar','');mosAvatarPaint(whoAvatar,mosOwnAvatar.id===window.MOS_STATE.user?.id?mosOwnAvatar.src:null,mosInitials(window.MOS_STATE.profile?.full_name));void refreshMosOwnAvatar().then(()=>{if(whoAvatar.isConnected)mosAvatarPaint(whoAvatar,mosOwnAvatar.src,mosInitials(window.MOS_STATE.profile?.full_name));});
+  const avatarTimer=setInterval(async()=>{if(!root.isConnected||window.MOS_STATE.user?.id!==active){clearInterval(avatarTimer);return;}if(document.visibilityState!=="visible")return;void refreshMosOwnAvatar().then(()=>{if(whoAvatar.isConnected)mosAvatarPaint(whoAvatar,mosOwnAvatar.src,mosInitials(window.MOS_STATE.profile?.full_name));});const shown=Array.from(shadow.querySelectorAll("[data-mos-letter-avatar]"));const ids=[...new Set(shown.map(x=>x.dataset.mosLetterAvatar))];if(ids.length&&ids.length<=61){const {data,error}=await supabaseClient.rpc('mos_mail_avatars',{p_box:chosenBox,p_letters:ids});if(!error&&data&&root.isConnected)for(const node of shown)if(node.isConnected){avatars[node.dataset.mosLetterAvatar]=data[node.dataset.mosLetterAvatar]||null;mosAvatarPaint(node,avatars[node.dataset.mosLetterAvatar],node.dataset.mosAvatarInitials);}}const meter=shadow.querySelector('[data-mos-storage-mail]');if(meter)void mosRefreshStorage().then(()=>{if(meter.isConnected)mosDrawStorage(meter);});},45000);
   if(chosen.shared){const badge=el(findNode('#identity'),'small','Споделена кутия · общи писма и папки');badge.style.cssText='display:block;color:#d4e4ef;font-size:12px;margin-top:5px';}
   if(available.length>1){
    css.textContent += '#box-switch{display:block;margin-top:8px;max-width:100%;text-align:left}#box-switch span{display:block;font-size:11px;color:#d4e4ef;margin-bottom:4px}#box-switch select{width:100%;max-width:340px;min-width:0;border:1px solid #7593aa;border-radius:8px;padding:8px 10px;color:#102747;background:#fff;font:600 13px/1.3 system-ui,sans-serif;cursor:pointer}@media(max-width:650px){#box-switch select{font-size:16px;min-height:44px}}';
@@ -908,13 +1019,14 @@ function personInfo(m){
  const domain=address.includes('@')?address.split('@').pop():'';
  const local=address.split('@')[0]||'';
  const technical=!name&&(/^(sesmail|bounce|bounces|mail-bounce|return|em|email)\./i.test(domain)&&local.length>30 || /^[\da-f-]{35,}/i.test(local));
- return {address,name:name||(technical?domain:address)||'—',secondary:name?address:technical?'Технически адрес (старо писмо)':'',technical};
+ return {address,name:name||(technical?domain:address)||'—',secondary:name?address:technical?'Технически адрес (старо писмо)':'',technical,id:m.id,photo:avatars[m.id]||null};
 }
-function avatar(p,info){const a=el(p,'span',info.name.split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase()||'@');a.className='avatar'}
+function avatar(p,info){const a=el(p,'span');a.className='avatar';if(info.id){a.dataset.mosLetterAvatar=info.id;a.dataset.mosAvatarInitials=mosInitials(info.name);}mosAvatarPaint(a,info.photo,mosInitials(info.name));return a;}
 function renderUsage(s){
  if(!usageBox)return;
  usageBox.replaceChildren();
  el(usageBox,'strong','Моята поща');
+ const storage=el(usageBox,'div');storage.setAttribute('data-mos-storage-mail','');storage.style.cssText='display:grid;gap:5px;margin:8px 0;padding:8px;background:#edf6f5;border-radius:9px;color:#103d40;font-size:12px';mosDrawStorage(storage);void mosRefreshStorage().then(()=>{if(storage.isConnected)mosDrawStorage(storage);});
  el(usageBox,'p','Мои изпращания: '+s.personal_day+' днес / '+s.personal_month+' този месец');
  el(usageBox,'p','Общ лимит за организацията');
  for(const [label,used,max] of [['Днес',s.shared_day,s.day_limit],['Този месец',s.shared_month,s.month_limit]]){
@@ -929,10 +1041,10 @@ function renderUsage(s){
  for(const [k,v] of Object.entries(folderButtons))v.textContent=names[k]+' · '+(s.folders?.[k]||0);
 }
 async function list(folder,page=0){
- const n=start(names[folder]);contacts={};
+ const n=start(names[folder]);contacts={};avatars={};
  for(const [k,v] of Object.entries(folderButtons)){v.classList.toggle('current',k===folder);v.setAttribute('aria-current',k===folder?'page':'false')}
  const rows=await request('list',{folder,page});if(n!==epoch)return;
- const summary=await supabaseClient.rpc('mos_mail_summary_v2',{p_box:chosenBox,p_folder:folder,p_page:page});if(n!==epoch||!root.isConnected||window.MOS_STATE.user?.id!==active)return;
+ const [summary,photos]=await Promise.all([supabaseClient.rpc('mos_mail_summary_v2',{p_box:chosenBox,p_folder:folder,p_page:page}),supabaseClient.rpc('mos_mail_avatars',{p_box:chosenBox,p_letters:(rows||[]).map(r=>r.id)})]);if(!photos.error&&photos.data&&n===epoch)avatars=photos.data;if(n!==epoch||!root.isConnected||window.MOS_STATE.user?.id!==active)return;
  if(!summary.error&&summary.data){contacts=summary.data.contacts||{};renderUsage(summary.data)}
  else if(usageBox){usageBox.textContent='Лимитите временно не са достъпни. Обнови пощата.'}
  const tools=el(box,'div');tools.className='toolbar';
@@ -1081,8 +1193,9 @@ function chooseMailDrive(body){
 }
 
 function show(m,folder=m.folder,page=0){
- start(m.title||'(Без тема)');const info=personInfo(m),sender=el(box,'div');sender.className='sender';avatar(sender,info);const who=el(sender,'div');who.className='person';el(who,'strong',info.name);if(info.name!==info.address||info.technical)el(who,'small',(info.technical?'Запазен технически адрес: ':(m.folder==='sent'||(m.folder==='archive'&&m.archive_from==='sent')||(m.folder==='trash'&&m.trash_from==='sent'))?'До: ':'От: ')+info.address);
+ const n=start(m.title||'(Без тема)');const info=personInfo(m),sender=el(box,'div');sender.className='sender';const portrait=avatar(sender,info);supabaseClient.rpc('mos_mail_avatars',{p_box:chosenBox,p_letters:[m.id]}).then(({data,error})=>{if(!error&&n===epoch&&portrait.isConnected){avatars[m.id]=data?.[m.id]||null;mosAvatarPaint(portrait,avatars[m.id],mosInitials(info.name));}}).catch(()=>{});const who=el(sender,'div');who.className='person';el(who,'strong',info.name);if(info.name!==info.address||info.technical)el(who,'small',(info.technical?'Запазен технически адрес: ':(m.folder==='sent'||(m.folder==='archive'&&m.archive_from==='sent')||(m.folder==='trash'&&m.trash_from==='sent'))?'До: ':'От: ')+info.address);
  if(/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(info.address)&&!info.address.toLowerCase().endsWith('@mossliven.com')&&!info.technical){btn(sender,info.name===info.address?'Запиши име':'Промени контакт',async()=>{const val=prompt('Име на '+info.address+' само в твоята служебна кутия. Празно поле премахва запазеното име.',info.name===info.address?'':info.name);if(val===null)return;const {data,error}=await supabaseClient.rpc('mos_post_set_contact_v2',{p_box:chosenBox,p_letter:m.id,p_name:val.trim()});if(error)throw Error(error.message);m.display_name=data?.name||null;contacts[m.id]=m.display_name;show(m,folder,page);});}
+ if(/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(info.address)&&!info.address.toLowerCase().endsWith('@mossliven.com')&&!info.technical){const contactBox=el(box,'div');contactBox.className='row';btn(contactBox,'Снимка на контакта',()=>mosChooseAvatarFile(async photo=>{if(n!==epoch||!portrait.isConnected)return;const r=await supabaseClient.rpc('mos_mail_contact_avatar',{p_box:chosenBox,p_letter:m.id,p_photo:photo});if(r.error)throw Error(r.error.message);avatars[m.id]=photo;mosAvatarPaint(portrait,photo,mosInitials(info.name));}));btn(contactBox,'Премахни снимка',async()=>{if(!confirm('Да премахна ли запазената снимка на този контакт само от тази кутия?'))return;const r=await supabaseClient.rpc('mos_mail_contact_avatar',{p_box:chosenBox,p_letter:m.id,p_photo:null});if(r.error)throw Error(r.error.message);avatars[m.id]=null;mosAvatarPaint(portrait,null,mosInitials(info.name));});}
  if(info.technical)el(box,'p','Оригиналният адрес на подателя не е бил запазен при получаване на това писмо.');
  renderMailBody(m);
  for(const f of m.files)btn(box,'Свали '+f.filename,()=>{const a=document.createElement('a');a.download=f.filename;a.href='data:application/octet-stream;base64,'+f.fileblob;a.click()});
@@ -1092,6 +1205,7 @@ function show(m,folder=m.folder,page=0){
 }
 function compose(m={}){
  start(m.id?'Редакция на чернова':'Ново писмо');
+ const own=el(box,'span');own.className='avatar';mosAvatarPaint(own,mosOwnAvatar.src,mosInitials(window.MOS_STATE.profile?.full_name));
  const fromLine=el(box,'p','От: '+(findNode('#account-name').textContent||'МОС – Сливен')+' <'+acct.textContent+'>');fromLine.style.cssText='font-size:13px;color:#52687a;margin:0 0 16px;overflow-wrap:anywhere';
  const peer=field(box,'До • имейл адрес',m.peer||'','email'),title=field(box,'Тема',m.title),body=field(box,'Съобщение',m.body,'textarea'),file=field(box,'Прикачи файлове • до 600 KB общо','','file');file.multiple=true;
  peer.placeholder='име или пълен имейл адрес';peer.addEventListener('blur',()=>{const s=peer.value.trim();if(s&&!s.includes('@'))try{peer.value=mosStaffAddress(s)}catch{}});
@@ -1821,6 +1935,8 @@ function drawAdminProfile(data){
   const result=$("admin-profile-result");
   result.replaceChildren();
   const p=data.profile||{},a=data.account||{},m=data.member,u=data.permissions;
+  const photo=mediaNode("span",mosInitials(p.full_name));photo.style.cssText="display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#102747;color:white;font-weight:700;margin:8px 0;overflow:hidden";result.append(photo);
+  supabaseClient.rpc("mos_avatar_get",{p_target:p.id}).then(({data:av,error})=>{if(error||!av||!photo.isConnected)return;mosAvatarPaint(photo,av.src,mosInitials(p.full_name));if(av.can_edit){const edit=mediaButton("Промени профилната снимка",()=>mosAvatarDialog(p.id,p.full_name));photo.after(edit);}}).catch(()=>{});
   adminProfileSection(result,"Профил",[
     ["Име",p.full_name],["Имейл за вход",a.email],["Роля",roleNames[roleKey(p)]||p.role],["Статус",adminProfileStatus(p.status)],
     ["Идентификатор на потребителя",p.id],["Дата на профила",adminProfileDate(p.created_at)],["Телефон за вход",a.phone],
@@ -1841,7 +1957,7 @@ function drawAdminProfile(data){
     adminProfileSection(result,"Записани индивидуални права",PERMISSION_KEYS.map((key,i)=>[labels[i]||key,u[key]===true]).concat([["Създадени",adminProfileDate(u.created_at)],["Последна промяна",adminProfileDate(u.updated_at)]]));
   }else result.append(mediaNode("p","Няма отделно записани индивидуални права."));
   if(p.role==="super_admin")result.append(mediaNode("p","Супер администраторът има системни права по роля, независимо от индивидуалния запис."));
-  result.append(mediaNode("p","Преглед само за четене. Промяна на роли и разрешения се извършва отделно според йерархията."));
+  result.append(mediaNode("p","Промяна на роли и разрешения се извършва отделно според йерархията."));
 }
 async function loadAdminProfileList(){
   const panel=$("admin-profile-view"),picker=$("admin-profile-select"),result=$("admin-profile-result");
@@ -1883,7 +1999,7 @@ function setupAdminProfileView(){
   const panel=mediaNode("details");panel.id="admin-profile-view";panel.className="admin-note";
   const summary=mediaNode("summary","Данни на всички потребители");
   summary.style.cssText="cursor:pointer;font-weight:700;color:#102747;font-size:17px";
-  panel.append(summary,mediaNode("p","Преглед на регистрирани, чакащи и неактивни профили, включително администратори. Само за четене."));
+  panel.append(summary,mediaNode("p","Преглед на всички профили. Профилните снимки могат да се сменят според йерархията; останалите данни са само за четене."));
   const controls=mediaNode("div");controls.style.cssText="display:flex;flex-wrap:wrap;gap:8px;align-items:end";
   const label=mediaNode("label","Потребител");label.style.cssText="display:grid;gap:5px;flex:1;min-width:min(100%,240px);font-weight:600";
   const picker=mediaNode("select");picker.id="admin-profile-select";picker.style.cssText="width:100%;padding:10px;border:1px solid #cbd6e1;border-radius:8px;background:white;color:#102747";
