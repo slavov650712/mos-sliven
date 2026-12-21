@@ -165,20 +165,28 @@ document.addEventListener("click",event=>{
 },true);
 
 function syncRegistrationsAccess(){
-  const allowed=hasPermission("can_view_registrations");
-  const tab=document.querySelector('[data-admin-tab="registrations"]');
-  const section=document.querySelector('[data-admin-section="registrations"]');
-  const card=$("stat-pending")?.closest(".admin-stat");
-  if(card){card.hidden=!allowed;card.style.display=allowed?"":"none";}
-  if(tab)tab.disabled=tab.hidden=!allowed;
-  if(!section)return;
-  section.inert=!allowed;
-  if(allowed)return;
-  const wasOpen=!section.hidden;
-  section.hidden=true;
-  $("admin-registrations-list")?.replaceChildren();
-  $("stat-pending")?.replaceChildren();
-  if(wasOpen)document.querySelector('[data-admin-tab="dashboard"]')?.click();
+ const allowed=hasPermission("can_view_registrations");
+ const tab=document.querySelector('[data-admin-tab="registrations"]');
+ const section=$("mos-member-registrations")||document.querySelector('[data-admin-section="registrations"]');
+ const card=$("stat-pending")?.closest(".admin-stat");
+ if(card){card.hidden=!allowed;card.style.display=allowed?"":"none";}
+ if(tab)tab.disabled=tab.hidden=true;
+ if(!section)return;
+ section.inert=!allowed;section.hidden=!allowed;
+ if(!allowed){section.open=false;$("admin-registrations-list")?.replaceChildren();$("stat-pending")?.replaceChildren();}
+ else if(!isSuperAdmin()&&$("admin-registrations-list"))$("admin-registrations-list").textContent="Одобрението на регистрации е достъпно за Супер администратор.";
+}
+function setupMemberHub(){
+ const hub=document.querySelector('[data-admin-section="members"]'),old=document.querySelector('[data-admin-section="registrations"]'),list=$("admin-registrations-list");
+ if(!hub||!old||!list)return;
+ const header=hub.querySelector("h2");if(header)header.textContent="Членове и права";
+ const note=hub.querySelector("p");if(note)note.textContent="Профили, роли, индивидуални права, регистрации и служебни адреси на едно място.";
+ const group=mediaNode("details");group.id="mos-member-registrations";group.className="admin-note";group.hidden=true;
+ const summary=mediaNode("summary","Регистрации и чакащи одобрение");summary.style.cssText="cursor:pointer;font-weight:700;color:#102747;font-size:17px";
+ group.append(summary,list);hub.append(group);old.remove();
+ document.querySelector('[data-admin-tab="registrations"]')?.remove();
+ group.addEventListener("toggle",()=>{if(group.open&&hasPermission("can_view_registrations"))void loadMemberApprovalList();});
+ syncRegistrationsAccess();
 }
 document.addEventListener("click",event=>{
   if(event.target.closest('[data-admin-tab="registrations"]') && !hasPermission("can_view_registrations")){
@@ -549,6 +557,7 @@ function openRequestedAdminEditor(){
 }
 
 function resetAccess() {
+  mosHideStorage();
   sectionEditorGrants={};restrictedTeamPeople=[];
   clearPublicEditButtons();
   stopSitePresence();
@@ -591,7 +600,8 @@ function showLoggedOutMenu() {
 
 // Единен аватар за профила, пощата и администраторския преглед.
 let mosOwnAvatar={id:null,src:null,external:false}, mosAvatarRefreshBusy=false,mosAvatarDialogPending=false;
-let mosStorageInfo=null, mosStorageBusy=false;
+let mosStorageInfo=null,mosStorageActor=null,mosStorageEpoch=0,mosStoragePending=null;
+const mosStorageMeters=new Set();
 function mosSafeAvatar(src){
  if(typeof src!=="string")return null;
  if(src.length<=70000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(src))return src;
@@ -673,22 +683,37 @@ async function mosAvatarDialog(target,name){
 }
 function mosBytes(n){n=Number(n)||0;return n>=1000000000?(n/1000000000).toLocaleString("bg-BG",{maximumFractionDigits:2})+" GB":n>=1000000?(n/1000000).toLocaleString("bg-BG",{maximumFractionDigits:2})+" MB":n>0?(n/1000).toLocaleString("bg-BG",{maximumFractionDigits:1})+" KB":"0 B";}
 function mosDrawStorage(target){
- if(!target)return;target.replaceChildren();const info=mosStorageInfo;
- const caption=mediaNode("span",info?"Файлове: "+mosBytes(info.used_bytes)+" / "+mosBytes(info.limit_bytes)+" · свободни "+mosBytes(Math.max(0,info.limit_bytes-info.used_bytes)):"Файлове в R2: общ лимит 9 GB · зареждане…");
+ if(!target)return;mosStorageMeters.add(target);target.replaceChildren();
+ const info=mosStorageActor===window.MOS_STATE?.user?.id&&window.MOS_STATE?.profile?.status==="approved"?mosStorageInfo:null;
+ if(!info){target.hidden=true;target.style.display="none";return;}
+ target.hidden=false;target.style.display=target.id==="mos-storage-meter"?"flex":"grid";
+ const caption=mediaNode("span","Файлове: "+mosBytes(info.used_bytes)+" / "+mosBytes(info.limit_bytes)+" · свободни "+mosBytes(Math.max(0,info.limit_bytes-info.used_bytes)));
  caption.style.cssText="font-weight:600;overflow-wrap:anywhere";
- const progress=mediaNode("progress");progress.max=info?.limit_bytes||9000000000;progress.value=info?.used_bytes||0;progress.setAttribute("aria-label","Използвана памет за снимки и видеоклипове");progress.style.cssText="width:clamp(75px,18vw,180px);height:9px;accent-color:#07866b;max-width:100%";
- const limit=mediaNode("small","10 GB безплатна квота; 9 GB лимит на сайта");limit.style.cssText="color:inherit;opacity:.8";
+ const progress=mediaNode("progress");progress.max=info.limit_bytes;progress.value=info.used_bytes;progress.setAttribute("aria-label","Използвана памет за снимки и видеоклипове");progress.style.cssText="width:clamp(75px,18vw,180px);height:9px;accent-color:#07866b;max-width:100%";
+ const limit=mediaNode("small",mosBytes(info.free_tier_bytes)+" безплатна квота; "+mosBytes(info.limit_bytes)+" лимит на сайта");limit.style.cssText="color:inherit;opacity:.8";
  target.append(caption,progress,limit);
 }
+function mosRedrawStorage(){
+ for(const target of mosStorageMeters){if(!target.isConnected)mosStorageMeters.delete(target);else mosDrawStorage(target);}
+}
+function mosHideStorage(){mosStorageEpoch++;mosStorageInfo=null;mosStorageActor=null;mosRedrawStorage();}
 async function mosRefreshStorage(){
- if(mosStorageBusy)return;mosStorageBusy=true;
- try{const {data,error}=await supabaseClient.rpc("mos_site_storage_usage");if(!error&&data&&Number(data.limit_bytes)===9000000000)mosStorageInfo=data;
- mosDrawStorage($("mos-storage-meter"));
- }catch{}finally{mosStorageBusy=false;}
+ const actor=window.MOS_STATE?.user?.id;
+ if(!actor||window.MOS_STATE?.profile?.status!=="approved"){mosHideStorage();return;}
+ if(mosStoragePending?.actor===actor&&mosStoragePending.epoch===mosStorageEpoch)return mosStoragePending.promise;
+ if(mosStorageActor!==actor)mosHideStorage();
+ const epoch=mosStorageEpoch,request={actor,epoch,promise:null};mosStoragePending=request;
+ request.promise=(async()=>{
+  let info=null;
+  try{const {data,error}=await supabaseClient.rpc("mos_site_storage_usage"); if(!error&&data&&Number(data.limit_bytes)>0)info=data;}catch{}
+  if(epoch!==mosStorageEpoch||window.MOS_STATE?.user?.id!==actor||window.MOS_STATE?.profile?.status!=="approved")return;
+  mosStorageActor=actor;mosStorageInfo=info;mosRedrawStorage();
+ })().finally(()=>{if(mosStoragePending===request)mosStoragePending=null;});
+ return request.promise;
 }
 function mosSetupStorage(){
  if($("mos-storage-meter"))return;const header=document.querySelector("header.header");if(!header)return;
- const meter=mediaNode("div");meter.id="mos-storage-meter";meter.setAttribute("aria-label","Обща памет на сайта");meter.style.cssText="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 12px;padding:8px 14px;background:#edf6f5;color:#103d40;border-bottom:1px solid #d4e5e3;font:12px/1.35 system-ui,sans-serif;text-align:center";
+ const meter=mediaNode("div");meter.id="mos-storage-meter";meter.hidden=true;meter.setAttribute("aria-label","Обща памет на сайта");meter.style.cssText="display:none;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 12px;padding:8px 14px;background:#edf6f5;color:#103d40;border-bottom:1px solid #d4e5e3;font:12px/1.35 system-ui,sans-serif;text-align:center";
  header.after(meter);mosDrawStorage(meter);void mosRefreshStorage();
 }
 document.addEventListener("DOMContentLoaded",mosSetupStorage);
@@ -738,6 +763,7 @@ function showLoggedInMenu(user, profile, permissions, mailboxes) {
   window.MOS_STATE.profile = profile;
   window.MOS_STATE.loading = false;
   void refreshMosOwnAvatar();
+  void mosRefreshStorage();
 
   if ($("admin-panel-nav-link")) {
     $("admin-panel-nav-link").hidden =
@@ -855,13 +881,13 @@ function mosStaffAddress(value){
 }
 async function mosLoadMailboxManager(){
  if(portal!=='admin'||!isSuperAdmin())return;
- const dashboard=document.querySelector('[data-admin-section="dashboard"]'),actor=window.MOS_STATE.user?.id;
- if(!dashboard||!actor)return;
+ const hub=document.querySelector('[data-admin-section="members"]'),actor=window.MOS_STATE.user?.id;
+ if(!hub||!actor)return;
  let card=document.getElementById('mos-mailbox-manager');
  if(!card){
   card=document.createElement('section');card.id='mos-mailbox-manager';
   card.innerHTML='<style>#mos-mailbox-manager{scroll-margin-top:100px;margin:24px 0;padding:24px;background:#fff;border:1px solid #dfebed;border-radius:18px;color:#15324c}#mos-mailbox-manager h3{margin:0 0 8px}#mos-mailbox-manager .mm-create,#mos-mailbox-manager .mm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#mos-mailbox-manager .mm-create{margin:16px 0}#mos-mailbox-manager input{min-width:120px;max-width:100%;padding:10px;border:1px solid #c8dce2;border-radius:8px}#mos-mailbox-manager button{padding:9px 13px;border:1px solid #c8dcdf;border-radius:8px;background:#eff7f5;color:#164c45;font:600 13px system-ui;cursor:pointer}#mos-mailbox-manager .mm-delete{color:#a62334;background:#fff4f4;border-color:#e4b7bd}#mos-mailbox-manager .mm-item{padding:14px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid #e1eaef}#mos-mailbox-manager .mm-info{min-width:0;overflow-wrap:anywhere}#mos-mailbox-manager .mm-info strong,#mos-mailbox-manager .mm-info small{display:block}#mos-mailbox-manager .mm-info small{color:#516a7b;margin-top:3px}#mos-mailbox-manager [role=status]{color:#145c49;margin:10px 0}</style><h3>Служебни пощенски кутии</h3><p>Запази и спри кутия, възстанови я или изтрий окончателно адреса и писмата му.</p><div class="mm-create"><input aria-label="Име на служебен адрес" placeholder="ivan" autocomplete="off"><strong>@mossliven.com</strong><button type="button" class="mm-new">Създай адрес</button><button type="button" class="mm-refresh">Обнови</button></div><p role="status"></p><div class="mm-list"></div>';
-  dashboard.append(card);
+  hub.append(card);
  }
  const notice=card.querySelector('[role=status]'),list=card.querySelector('.mm-list'),input=card.querySelector('input');
  const valid=()=>card.isConnected&&isSuperAdmin()&&window.MOS_STATE.user?.id===actor;
@@ -885,7 +911,7 @@ async function mosLoadMailboxManager(){
  const create=card.querySelector('.mm-new'),reload=card.querySelector('.mm-refresh');
  create.onclick=()=>handle(create,async()=>{const address=mosStaffAddress(input.value);await rpc('create',address);input.value='';await refresh();notice.textContent=address+' е създаден. Свържи с член в „Членове и права“. '});
  reload.onclick=()=>handle(reload,refresh);
- try{await refresh();if(location.hash==='#mos-mailbox-manager'&&!card.dataset.scrolled){card.dataset.scrolled='1';requestAnimationFrame(()=>card.scrollIntoView({block:'start'}));}}catch(e){notice.textContent=e.message}
+ try{await refresh();if(location.hash==='#mos-mailbox-manager'&&!card.dataset.scrolled){card.dataset.scrolled='1';document.querySelector('[data-admin-tab="members"]')?.click();requestAnimationFrame(()=>card.scrollIntoView({block:'start'}));}}catch(e){notice.textContent=e.message}
 }
 
 async function renderMail(preferredAddress=null){
@@ -3165,7 +3191,7 @@ function mediaControl(key,folder,single=false) {
   const actions=mediaNode("div");
   actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px";
   actions.append(upload,pick);
-  preview.before(mediaNode("small","Cloudflare R2 · до 50 MB на файл · общ лимит 9 GB. След качване всеки с линка може да отвори файла, дори при чернова."),actions,status);
+  preview.before(mediaNode("small","Cloudflare R2 · до 50 MB на файл. След качване всеки с линка може да отвори файла, дори при чернова."),actions,status);
   form.addEventListener("submit",e=>{
     if(busy||input.files.length||!canMedia(folder)){
       e.preventDefault();e.stopImmediatePropagation();
@@ -3351,6 +3377,7 @@ if(portal==="editor"){
 if (portal === "admin") {
   setupRoles();
   setupAdminProfileView();
+  setupMemberHub();
   syncMemberAccess();
   setupMedia();
   setupInitiatives();
@@ -3363,7 +3390,7 @@ if (portal === "admin") {
   document.querySelector('[data-admin-tab="audit"]')?.addEventListener("click",loadAuditLog);
   $("team-visible")?.closest("label")?.after(mediaNode("small","На сайта се показват името, позицията, снимката и биографията. Телефонът остава скрит."));
   document.querySelector('[data-admin-tab="registrations"]')?.addEventListener("click",loadMemberApprovalList);
-  document.querySelector('[data-admin-tab="members"]')?.addEventListener("click",loadMembers);
+  document.querySelector('[data-admin-tab="members"]')?.addEventListener("click",()=>{void loadMembers();if(hasPermission("can_view_registrations"))void loadMemberApprovalList();});
 }
 const extraStyles=mediaNode("style");
 extraStyles.textContent=`
