@@ -324,14 +324,15 @@ async function refreshCredits() {
     console.warn("Имената не се заредиха.", e.message);
   }
 }
-// Separate presence for site and admin pages; never runs inside the mail or Google portals.
+// Shared live presence for approved users across permitted site, admin, mail and editor portals.
 let sitePresenceController=null;
 function stopSitePresence(){
  const old=sitePresenceController;sitePresenceController=null;old?.stop();
 }
 function startSitePresence(){
  const actor=window.MOS_STATE.user?.id,profile=window.MOS_STATE.profile;
- if(!['site','admin'].includes(portal)||(portal==='admin'&&!window.MOS_ACCESS.adminPanel)||!actor||profile?.status!=='approved'||profile.id!==actor){stopSitePresence();return;}
+ const portalAllowed=()=>portal==='site'||(portal==='admin'&&window.MOS_ACCESS.adminPanel)||(portal==='mail'&&window.MOS_ACCESS.staffMail)||(portal==='editor'&&restrictedEditorAllowed());
+ if(!portalAllowed()||!actor||profile?.status!=='approved'||profile.id!==actor){stopSitePresence();return;}
  if(sitePresenceController?.actor===actor){sitePresenceController.refresh();return;}
  stopSitePresence();
  let sessionId;try{sessionId=crypto.randomUUID()}catch{return;}
@@ -343,23 +344,25 @@ function startSitePresence(){
   document.head.append(style);
  }
  const panel=document.createElement("details");panel.id="mos-site-presence";panel.className="mos-site-presence";panel.hidden=true;panel.style.display="none";
- const summary=document.createElement("summary");summary.textContent="На линия в сайта";
+ const summary=document.createElement("summary");summary.textContent="Активност в сайта";
  const card=document.createElement("div");card.className="mos-site-presence-card";
  const title=document.createElement("strong");title.textContent="Активност в сайта";
  const count=document.createElement("small");
  const roster=document.createElement("div");roster.className="mos-site-presence-list";
- const note=document.createElement("small");note.textContent="Показва се само текущият видим раздел на сайта или панела, отделно от служебната поща.";
+ const note=document.createElement("small");note.textContent="Вижда се само приблизителният текущ раздел на вписаните одобрени профили. Не се показват адреси на кутии, писма или действия. Обновява се на около 25 секунди.";
  card.append(title,count,roster,note);panel.append(summary,card);
  const profileCard=$("mos-profile-card"),logout=$("logout-button");menu.insertBefore(panel,profileCard?.parentNode===menu?profileCard:logout?.parentNode===menu?logout:null);
  let busy=false,queued=false,stopped=false,suspended=false,announced=false,timer=null,lastSignature="",lastSection="";
  const sectionElements=portal==="admin"?[...document.querySelectorAll("[data-admin-section]")]:[...document.querySelectorAll(".page-view[id^='page-']")];
  function currentSection(){
+  if(portal==="mail")return "mail:workspace";
+  if(portal==="editor")return "editor:"+(restrictedEditorPage()||"");
   const active=sectionElements.find(e=>!e.hidden&&e.getClientRects().length>0);
   return portal==="admin"?"admin:"+(active?.dataset.adminSection||"dashboard"):"site:"+(active?.id.slice(5)||"начало");
  }
  function sectionChanged(){if(visible()&&currentSection()!==lastSection)void sync();}
  const sectionObserver=new MutationObserver(sectionChanged);
- const allowed=()=>window.MOS_STATE.user?.id===actor&&window.MOS_STATE.profile?.id===actor&&window.MOS_STATE.profile?.status==="approved";
+ const allowed=()=>portalAllowed()&&window.MOS_STATE.user?.id===actor&&window.MOS_STATE.profile?.id===actor&&window.MOS_STATE.profile?.status==="approved";
  const visible=()=>!stopped&&!suspended&&allowed()&&document.visibilityState==="visible";
  function conceal(){panel.hidden=true;panel.style.display="none";panel.open=false;roster.replaceChildren();lastSignature="";}
  function draw(data){
@@ -367,8 +370,9 @@ function startSitePresence(){
   const rows=data.users.slice().sort((a,b)=>Number(b.online===true)-Number(a.online===true)||String(a.name).localeCompare(String(b.name),"bg"));
   const online=rows.filter(x=>x.online===true).length;
   panel.hidden=false;panel.style.display="inline-block";
-  summary.textContent="На линия в сайта · "+online;
+  summary.textContent="Активност в сайта · "+online;
   count.textContent=online+" на линия от "+rows.length+" одобрени потребители";
+  summary.setAttribute("aria-label","Активност в сайта: "+online+" на линия");
   const sig=JSON.stringify(rows);
   if(sig===lastSignature)return;lastSignature=sig;
   roster.replaceChildren();
