@@ -590,7 +590,7 @@ function showLoggedOutMenu() {
 
 
 // Единен аватар за профила, пощата и администраторския преглед.
-let mosOwnAvatar={id:null,src:null,external:false}, mosAvatarRefreshBusy=false;
+let mosOwnAvatar={id:null,src:null,external:false}, mosAvatarRefreshBusy=false,mosAvatarDialogPending=false;
 let mosStorageInfo=null, mosStorageBusy=false;
 function mosSafeAvatar(src){
  if(typeof src!=="string")return null;
@@ -640,8 +640,9 @@ function mosChooseAvatarFile(cb){
  input.addEventListener("cancel",()=>input.remove(),{once:true});input.click();
 }
 async function mosAvatarDialog(target,name){
- const actor=window.MOS_STATE?.user?.id;if(!actor)return;
- const {data,error}=await supabaseClient.rpc("mos_avatar_get",{p_target:target});
+ const actor=window.MOS_STATE?.user?.id;if(!actor||mosAvatarDialogPending||document.querySelector(".mos-avatar-dialog[open]"))return;
+ mosAvatarDialogPending=true;let data,error;try{const result=await supabaseClient.rpc("mos_avatar_get",{p_target:target});data=result.data;error=result.error;}catch(e){error=e;}finally{mosAvatarDialogPending=false;}
+ if(document.querySelector(".mos-avatar-dialog[open]"))return;
  if(error||!data?.can_edit||window.MOS_STATE?.user?.id!==actor){alert("Нямаш разрешение за промяна на този аватар.");return;}
  const self=actor===target;
  const d=document.createElement("dialog");d.className="mos-avatar-dialog";d.style.cssText="margin:auto;width:min(440px,93vw);max-height:85vh;overflow:auto;padding:20px;border:1px solid #dfe7ed;border-radius:16px;background:white;color:#102747;box-sizing:border-box";document.body.append(d);
@@ -668,7 +669,7 @@ async function mosAvatarDialog(target,name){
   external.onchange=async()=>{const wanted=external.checked;external.disabled=true;const r=await supabaseClient.rpc("mos_avatar_opt_in",{p_allowed:wanted});if(r.error||!r.data){external.checked=!wanted;status.textContent=r.error?.message||"Разрешението не е записано.";}else{status.textContent=wanted?"Разрешението е включено.":"Разрешението е изключено.";void refreshMosOwnAvatar();}external.disabled=false;};
   d.append(heading,portrait,group,label,mediaNode("small","Външните получатели могат да запазят снимката от подписа. Дали ще се покаже зависи от тяхната поща."),status);
  }else d.append(heading,portrait,group,status);
- d.append(mediaButton("Затвори",()=>d.close()));d.onclose=()=>{d.remove();if(self)void refreshMosOwnAvatar();};d.showModal();
+ d.append(mediaButton("Затвори",()=>d.close()));d.onclose=()=>{d.remove();if(self)void refreshMosOwnAvatar();else if($("admin-profile-view")?.open&&$("admin-profile-select")?.value===target)void loadAdminProfileDetails(target);};d.showModal();
 }
 function mosBytes(n){n=Number(n)||0;return n>=1000000000?(n/1000000000).toLocaleString("bg-BG",{maximumFractionDigits:2})+" GB":n>=1000000?(n/1000000).toLocaleString("bg-BG",{maximumFractionDigits:2})+" MB":n>0?(n/1000).toLocaleString("bg-BG",{maximumFractionDigits:1})+" KB":"0 B";}
 function mosDrawStorage(target){
@@ -3006,7 +3007,7 @@ async function uploadR2Media(path,file){
   if(error||!data?.session?.access_token)throw Error("Влез отново, за да качиш файл.");
   const response=await fetch(R2_MEDIA_ORIGIN+"/upload/"+path.split("/").map(encodeURIComponent).join("/"),{method:"PUT",headers:{"Authorization":"Bearer "+data.session.access_token,"Content-Type":file.type},body:file});
   if(!response.ok){const result=await response.json().catch(()=>({}));throw Error(result.message||"Качването в Cloudflare R2 не е успешно ("+response.status+").");}
-  return r2MediaUrl(path);
+  void mosRefreshStorage();return r2MediaUrl(path);
 }
 const selections = new Map();
 const formats = {
