@@ -13,6 +13,7 @@ const MOS_CONFIG = {
 
 const googleCallback = MOS_CONFIG.siteUrl + "/?portal=google";
 const googleAttemptKey = "mos-google-flow-v1";
+let mosGoogleReturnPortal = new URLSearchParams(location.search).get("return")==="mail" ? "mail" : null;
 const googleReply = (() => {
   if(location.origin!==MOS_CONFIG.siteUrl || location.pathname!=="/" || location.search!=="?portal=google")return null;
   const params=new URLSearchParams(location.hash.slice(1));
@@ -30,7 +31,7 @@ async function startGoogle() {
     const state=randomGoogleValue(), nonce=randomGoogleValue();
     const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(nonce));
     const digest=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
-    sessionStorage.setItem(googleAttemptKey,JSON.stringify({state,nonce,started:Date.now()}));
+    sessionStorage.setItem(googleAttemptKey,JSON.stringify({state,nonce,started:Date.now(),returnPortal:mosGoogleReturnPortal}));
     const url=new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.search=new URLSearchParams({
       client_id:"1072812489399-k0mlp3napqb5epmveb37708ujki2okhu.apps.googleusercontent.com",redirect_uri:googleCallback,
@@ -52,6 +53,7 @@ async function finishGoogle(){
     const age=Date.now()-attempt?.started;
     if(!attempt?.nonce || !attempt.state || !Number.isFinite(age) || age<0 || age>900000 ||
        reply.get("state")!==attempt.state || reply.has("error") || !reply.get("id_token"))throw Error();
+    mosGoogleReturnPortal=attempt.returnPortal==="mail"?"mail":null;
     const token=reply.get("id_token");
     reply.delete("id_token");
     const {data,error}=await supabaseClient.auth.signInWithIdToken({provider:"google",token,nonce:attempt.nonce});
@@ -1407,7 +1409,8 @@ function setupPortals() {
       link.click();
       showMessage($("login-message"), "Входът продължава в нов раздел.", true);
     } else {
-      location.assign(googleCallback);
+      const returnToMail=portal==="mail" || (portal==="google" && mosGoogleReturnPortal==="mail");
+      location.assign(googleCallback+(returnToMail?"&return=mail":""));
     }
   });
   if (portal === "site") {
@@ -1475,7 +1478,7 @@ async function handleAuthenticatedUser(user) {
   }
   if (returningFromGoogle || portal === "google") {
     returningFromGoogle = false;
-    const target = destination(window.MOS_ACCESS);
+    const target = portal==="google"&&mosGoogleReturnPortal==="mail" ? "mail" : destination(window.MOS_ACCESS);
     if (target !== "site" || portal === "google") {
       location.replace(portalHref(target));
       return;
