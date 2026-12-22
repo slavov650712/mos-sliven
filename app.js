@@ -2898,7 +2898,7 @@ function mosOpenRecordHistory(log){
 }
 async function loadAuditLog(reset=true){
  if(portal!=="admin"||!hasPermission("can_view_audit_log"))return;
- const section=document.querySelector('[data-admin-section="audit"]');if(!section||section.hidden)return;
+ const section=document.querySelector('[data-admin-section="audit"]');if(!section)return;
  const container=mosEnsureHistoryUI(),actor=window.MOS_STATE.user?.id;if(!container||!actor)return;
  const list=$("mos-history-list"),status=$("mos-history-status"),more=$("mos-history-more"),state=mosHistoryState;
  if(reset===false&&state.busy)return;
@@ -3769,7 +3769,7 @@ if (portal === "admin") {
   $("team-admin-status")?.after(Object.assign(mediaNode("div"),{id:"admin-team-list",className:"admin-list"}));
   $("setting-email")?.closest("label")?.after(mediaNode("small","На сайта се показва само контакт с адрес @mossliven.com."));
   document.querySelector('[data-admin-tab="notifications"]')?.addEventListener("click",loadNotifications);
-  document.querySelector('[data-admin-tab="audit"]')?.addEventListener("click",loadAuditLog);
+  document.querySelector('[data-admin-tab="audit"]')?.addEventListener("click",()=>void loadAuditLog());
   $("team-visible")?.closest("label")?.after(mediaNode("small","На сайта се показват името, позицията, снимката и биографията. Телефонът остава скрит."));
   document.querySelector('[data-admin-tab="registrations"]')?.addEventListener("click",loadMemberApprovalList);
   document.querySelector('[data-admin-tab="members"]')?.addEventListener("click",()=>{void loadMembers();if(hasPermission("can_view_registrations"))void loadMemberApprovalList();});
