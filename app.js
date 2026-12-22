@@ -2031,6 +2031,7 @@ async function loadMembers() {
 
 
   if ($("stat-members")) $("stat-members").textContent = data.length;
+  if(roleRevision===authRevision&&canAssignRoles())await loadAdminProfileList();
 }
 
 const roleNames = {super_admin:"Супер администратор",youth:"Админ Младежки дом",mos:"Координатор МОС",member:"Член"};
@@ -2056,7 +2057,7 @@ function mosDrawRolePicker(picker){
 }
 const MOS_ROLE_TEMPLATE_FIELDS=["admin_panel_access","can_manage_news","can_manage_events","can_manage_initiatives","can_manage_gallery","can_manage_team","can_manage_documents","can_view_notifications","can_view_audit_log"];
 function setupRoleCatalogManager(){
- const anchor=$("admin-profile-view")||$("selected-member-details");if(!anchor||$("mos-role-catalog-editor"))return;
+ const anchor=$("mos-member-workspace")||$("admin-profile-view")||$("selected-member-details");if(!anchor||$("mos-role-catalog-editor"))return;
  const panel=mediaNode("details");panel.id="mos-role-catalog-editor";panel.className="admin-note";panel.hidden=true;
  const heading=mediaNode("summary","Създаване и редактиране на роли");heading.style.cssText="cursor:pointer;font-weight:700;color:#102747;font-size:17px";
  panel.append(heading,mediaNode("p","Супер администраторът определя имената и стандартните права. Супер администратор и Админ Младежки дом назначават роли на хора под тяхното ниво. Двете главни роли са защитени."));
@@ -2092,10 +2093,13 @@ function syncRoleCatalogEditor(){const panel=$("mos-role-catalog-editor");if(!pa
 // Read-only administrator directory; the database independently checks both allowed roles.
 let adminProfileRevision=0;
 function clearAdminProfileView(){
-  ++adminProfileRevision;
+  ++adminProfileRevision;++adminProfileListRevision;adminProfileListBusy=false;
   const panel=$("admin-profile-view");
-  if(panel)panel.open=false;
-  $("admin-profile-select")?.replaceChildren();
+  if(panel){panel.open=false;panel.hidden=true;}
+  const unified=$("mos-member-workspace");if(unified)unified.dataset.mode="empty";
+  const editor=$("mos-member-rights-editor");if(editor)editor.hidden=true;
+  $("admin-profile-select")?.replaceChildren(new Option("Избери потребител",""));
+  syncUnifiedPickerDisabled();
   $("admin-profile-result")?.replaceChildren();
 }
 function adminProfileDate(value){
@@ -2151,24 +2155,52 @@ function drawAdminProfile(data){
   if(p.role==="super_admin")result.append(mediaNode("p","Супер администраторът има системни права по роля, независимо от индивидуалния запис."));
   result.append(mediaNode("p","Промяна на роли и разрешения се извършва отделно според йерархията."));
 }
-async function loadAdminProfileList(){
-  const panel=$("admin-profile-view"),picker=$("admin-profile-select"),result=$("admin-profile-result");
-  if(!panel?.open||!canAssignRoles())return;
-  const actor=window.MOS_STATE.user.id,ticket=++adminProfileRevision;
-  const prev=picker.value;
-  picker.replaceChildren(new Option("Зареждане…",""));picker.disabled=true;result.replaceChildren();
-  try{
-    const {data,error}=await supabaseClient.from("profiles").select("id,full_name,role,admin_unit,status").order("full_name",{ascending:true});
-    if(ticket!==adminProfileRevision||!panel.open||!canAssignRoles()||window.MOS_STATE.user?.id!==actor)return;
-    if(error)throw error;
-    picker.replaceChildren(new Option("Избери потребител",""));
-    for(const person of data||[])picker.add(new Option((person.full_name||"Без име")+" — "+(roleLabel(person)||person.role)+" · "+adminProfileStatus(person.status),person.id));
-    picker.disabled=false;
-    if(prev&&Array.from(picker.options).some(o=>o.value===prev)){picker.value=prev;await loadAdminProfileDetails(prev);}
-  }catch(err){
-    if(ticket===adminProfileRevision&&panel.open&&canAssignRoles())result.textContent="Списъкът не можа да се зареди. Опитай отново.";
-  }
+
+let adminProfileListRevision=0,adminProfileListBusy=false;
+function syncUnifiedPickerDisabled(){
+ const picker=$("admin-profile-select"),original=$("permission-user-select"),refresh=$("mos-member-refresh");
+ if(picker)picker.disabled=adminProfileListBusy||!canAssignRoles()||!!original?.disabled;
+ if(refresh)refresh.disabled=adminProfileListBusy||!canAssignRoles()||!!original?.disabled;
 }
+function showUnifiedMember(target){
+ const workspace=$("mos-member-workspace"),panel=$("admin-profile-view"),picker=$("admin-profile-select"),original=$("permission-user-select"),editor=$("mos-member-rights-editor"),hint=$("mos-member-hint");
+ if(!workspace||!panel||!picker||!original||!editor||!hint||!canAssignRoles())return;
+ const person=window.MOS_STATE.members.find(m=>m.id===target);
+ const editable=!!target&&editablePerson(person)&&Array.from(original.options).some(o=>o.value===target);
+ const next=editable?target:"";
+ if(original.value!==next){original.value=next;original.dispatchEvent(new Event("change",{bubbles:true}));}
+ editor.hidden=!editable;
+ panel.hidden=!target;
+ workspace.dataset.mode=editable?"edit":target?"read":"empty";
+ hint.hidden=!!target&&editable;
+ hint.textContent=target?"Този профил е достъпен за преглед. Ролята и правата му са защитени.":"Избери потребител, за да видиш данните и правата му.";
+ if(target){panel.open=true;void loadAdminProfileDetails(target);}
+ else{++adminProfileRevision;panel.open=false;$("admin-profile-result")?.replaceChildren();}
+}
+async function loadAdminProfileList(){
+ const panel=$("admin-profile-view"),picker=$("admin-profile-select"),result=$("admin-profile-result"),original=$("permission-user-select"),section=document.querySelector('[data-admin-section="members"]');
+ if(!panel||!picker||!original||!section||section.hidden||!canAssignRoles())return;
+ const actor=window.MOS_STATE.user.id,ticket=++adminProfileListRevision;
+ ++adminProfileRevision;
+ const previous=picker.value;
+ adminProfileListBusy=true;syncUnifiedPickerDisabled();
+ try{
+  const {data,error}=await supabaseClient.from("profiles").select("id,full_name,role,admin_unit,status").order("full_name",{ascending:true});
+  if(ticket!==adminProfileListRevision||section.hidden||!canAssignRoles()||window.MOS_STATE.user?.id!==actor)return;
+  if(error)throw error;
+  picker.replaceChildren(new Option("Избери потребител",""));
+  const people=(data||[]).sort((a,b)=>roleLevel(b)-roleLevel(a)||(a.full_name||"").localeCompare(b.full_name||"","bg"));
+  for(const person of people)picker.add(new Option((person.full_name||"Без име")+" — "+(roleLabel(person)||person.role)+" · "+adminProfileStatus(person.status),person.id));
+  const selected=original.value||previous;
+  picker.value=Array.from(picker.options).some(o=>o.value===selected)?selected:"";
+  showUnifiedMember(picker.value);
+ }catch(err){
+  if(ticket===adminProfileListRevision&&canAssignRoles()){
+   const hint=$("mos-member-hint");if(hint){hint.hidden=false;hint.textContent="Списъкът не можа да се зареди. Натисни „Обнови“.";}
+  }
+ }finally{if(ticket===adminProfileListRevision){adminProfileListBusy=false;syncUnifiedPickerDisabled();}}
+}
+
 async function loadAdminProfileDetails(target){
   const panel=$("admin-profile-view"),result=$("admin-profile-result"),picker=$("admin-profile-select");
   const ticket=++adminProfileRevision;
@@ -2185,21 +2217,54 @@ async function loadAdminProfileDetails(target){
     if(ticket===adminProfileRevision&&panel.open&&canAssignRoles()&&window.MOS_STATE.user?.id===actor)result.textContent="Данните не могат да бъдат заредени.";
   }
 }
+
 function setupAdminProfileView(){
-  const anchor=$("selected-member-details");
-  if(!anchor||$("admin-profile-view"))return;
-  const panel=mediaNode("details");panel.id="admin-profile-view";panel.className="admin-note";
-  const summary=mediaNode("summary","Данни на всички потребители");
-  summary.style.cssText="cursor:pointer;font-weight:700;color:#102747;font-size:17px";
-  panel.append(summary,mediaNode("p","Преглед на всички профили. Профилните снимки могат да се сменят според йерархията; останалите данни са само за четене."));
-  const controls=mediaNode("div");controls.style.cssText="display:flex;flex-wrap:wrap;gap:8px;align-items:end";
-  const label=mediaNode("label","Потребител");label.style.cssText="display:grid;gap:5px;flex:1;min-width:min(100%,240px);font-weight:600";
-  const picker=mediaNode("select");picker.id="admin-profile-select";picker.style.cssText="width:100%;padding:10px;border:1px solid #cbd6e1;border-radius:8px;background:white;color:#102747";
-  label.append(picker);controls.append(label,mediaButton("Обнови",loadAdminProfileList));
-  const result=mediaNode("div");result.id="admin-profile-result";result.setAttribute("role","status");
-  panel.append(controls,result);anchor.after(panel);
-  panel.addEventListener("toggle",()=>{if(panel.open)loadAdminProfileList();else{++adminProfileRevision;picker.replaceChildren();result.replaceChildren();}});
-  picker.addEventListener("change",()=>loadAdminProfileDetails(picker.value));
+ const anchor=$("selected-member-details"),original=$("permission-user-select"),form=original?.closest(".admin-form"),hub=anchor?.parentElement;
+ if(!anchor||!original||!form||!hub||$("admin-profile-view"))return;
+ const following=[];for(let e=anchor.nextElementSibling;e;e=e.nextElementSibling)following.push(e);
+ const workspace=mediaNode("div");workspace.id="mos-member-workspace";workspace.dataset.mode="empty";
+ const controls=mediaNode("div");controls.className="mos-member-selector";
+ const label=mediaNode("label","Избери потребител");
+ const picker=mediaNode("select");picker.id="admin-profile-select";picker.disabled=true;picker.add(new Option("Избери потребител",""));
+ label.append(picker);
+ const refresh=mediaButton("Обнови",()=>{if(canAssignRoles()&&!original.disabled)void loadMembers();});refresh.id="mos-member-refresh";
+ controls.append(label,refresh);
+ const hint=mediaNode("p","Избери потребител, за да видиш данните и правата му.");hint.id="mos-member-hint";hint.setAttribute("role","status");
+ const layout=mediaNode("div");layout.className="mos-member-layout";
+ const edit=mediaNode("section");edit.id="mos-member-rights-editor";edit.hidden=true;
+ const editHeading=mediaNode("h3","Роля и права");
+ const panel=mediaNode("details");panel.id="admin-profile-view";panel.className="admin-note";panel.hidden=true;
+ const summary=mediaNode("summary","Данни за избрания профил");
+ const result=mediaNode("div");result.id="admin-profile-result";result.setAttribute("role","status");
+ panel.append(summary,result);
+ const oldLabel=original.closest("label");if(oldLabel){oldLabel.hidden=true;oldLabel.style.display="none";}
+ anchor.hidden=true;anchor.style.display="none";
+ form.before(workspace);edit.append(editHeading,form,...following);
+ layout.append(edit,panel);workspace.append(controls,hint,layout);
+ const styling=mediaNode("style");styling.textContent=`
+ #mos-member-workspace{border:1px solid #e2e8f0;border-radius:14px;padding:18px;background:#fff;margin:14px 0 18px;min-width:0}
+ #mos-member-workspace .mos-member-selector{display:flex;gap:12px;align-items:end;flex-wrap:wrap;padding-bottom:14px}
+ #mos-member-workspace .mos-member-selector label{display:grid;gap:7px;min-width:min(100%,240px);flex:1;font-size:13px;font-weight:650;color:#334155}
+ #mos-member-workspace .mos-member-selector select{width:100%;padding:12px;background:#fff;border:1px solid #cbd9e7;border-radius:9px;color:#0f4c81;font:inherit;min-height:44px}
+ #mos-member-refresh{min-height:44px;white-space:nowrap;margin:0!important;background:#0f4c81!important;color:#fff!important}
+ #mos-member-hint{margin:0 0 10px;color:#64748b;font-size:13px}
+ #mos-member-workspace .mos-member-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+ #mos-member-workspace[data-mode=edit] .mos-member-layout{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)}
+ #mos-member-rights-editor{min-width:0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;overflow-wrap:anywhere}
+ #mos-member-rights-editor h3{margin:8px 0;color:#0f4c81;font-size:16px}
+ #mos-member-rights-editor>.admin-form{max-width:none!important;width:100%!important;padding:13px!important;margin:10px 0!important;background:white!important}
+ #mos-member-rights-editor .permission-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ #mos-member-rights-editor .permission-item{min-width:0}
+ #mos-member-workspace #admin-profile-view{margin:0!important;border:1px solid #e2e8f0;border-radius:12px;padding:16px;background:#f8fafc;min-width:0;overflow-wrap:anywhere}
+ #mos-member-workspace #admin-profile-view summary{font-weight:700;color:#0f4c81;cursor:pointer;font-size:16px}
+ #mos-member-workspace[data-mode=empty] .mos-member-layout{display:none}
+ @media(max-width:1180px){#mos-member-workspace[data-mode=edit] .mos-member-layout{grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:650px){#mos-member-workspace{padding:10px}#mos-member-rights-editor,#mos-member-workspace #admin-profile-view{padding:12px}#mos-member-refresh{width:100%}}
+ `;workspace.prepend(styling);
+ picker.addEventListener("change",()=>{if(!original.disabled&&canAssignRoles())showUnifiedMember(picker.value);});
+ panel.addEventListener("toggle",()=>{if(panel.open&&picker.value&&canAssignRoles()&&!result.textContent)void loadAdminProfileDetails(picker.value);});
+ const observer=new MutationObserver(syncUnifiedPickerDisabled);observer.observe(original,{attributes:true,attributeFilter:["disabled"]});
+ syncUnifiedPickerDisabled();
 }
 
 function roleKey(person) {
