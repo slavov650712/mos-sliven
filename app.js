@@ -282,6 +282,7 @@ document.addEventListener("click", event => {
 
 function hasPermission(name) {
   if(portal==="editor"){const page=restrictedEditorPage();return !!page&&restrictedEditorAllowed()&&MOS_PAGE_EDITORS[page].permission===name;}
+  if(name==="can_view_audit_log")return portal==="admin"&&canAssignRoles();
   if(name==="can_view_registrations" && !canOpenSettings()) return false;
   return isSuperAdmin() ||
     window.MOS_ACCESS.permissions?.[name] === true;
@@ -1575,6 +1576,7 @@ supabaseClient.auth.onAuthStateChange((event, session) => {
 ===================================================== */
 
 function updateAdminNavigation() {
+  if(!hasPermission("can_view_audit_log"))$("admin-audit-list")?.replaceChildren();
   document.querySelectorAll("[data-admin-section]").forEach(section => {
     const name = section.dataset.adminSection;
     const permissionMap = {
@@ -2055,7 +2057,7 @@ function mosDrawRolePicker(picker){
  picker.replaceChildren(...options.map(([key,label])=>new Option(label,key)));
  for(const opt of picker.options)opt.disabled=!allowedRank(opt.value);
 }
-const MOS_ROLE_TEMPLATE_FIELDS=["admin_panel_access","can_manage_news","can_manage_events","can_manage_initiatives","can_manage_gallery","can_manage_team","can_manage_documents","can_view_notifications","can_view_audit_log"];
+const MOS_ROLE_TEMPLATE_FIELDS=["admin_panel_access","can_manage_news","can_manage_events","can_manage_initiatives","can_manage_gallery","can_manage_team","can_manage_documents","can_view_notifications"];
 function setupRoleCatalogManager(){
  const anchor=$("mos-member-workspace")||$("admin-profile-view")||$("selected-member-details");if(!anchor||$("mos-role-catalog-editor"))return;
  const panel=mediaNode("details");panel.id="mos-role-catalog-editor";panel.className="admin-note";panel.hidden=true;
@@ -2356,10 +2358,10 @@ function renderRights() {
   for(const key of PERMISSION_KEYS){
     const box=permissionBox(key);
     if(!box)continue;
-    const blocked=key==="can_view_registrations" && chosenBase!=="youth";
+    const blocked=(key==="can_view_registrations"||key==="can_view_audit_log") && chosenBase!=="youth";
     const sectionRight=PUBLIC_SECTION_PERMISSIONS.has(key);
-    box.checked=!blocked && (admin||sectionRight) && (key==="can_manage_members" ? chosenBase==="youth" : preset?.[key]===true);
-    box.disabled=blocked || !editable || (!admin&&!sectionRight) || key==="can_manage_members";
+    box.checked=!blocked && (admin||sectionRight) && (["can_manage_members","can_view_audit_log"].includes(key) ? chosenBase==="youth" : preset?.[key]===true);
+    box.disabled=blocked || !editable || (!admin&&!sectionRight) || ["can_manage_members","can_view_audit_log"].includes(key);
   }
   const mailFlag=$("perm-staff-mail");
   if(mailFlag){
@@ -2686,7 +2688,7 @@ const MOS_ACTIVITY_PERMISSIONS=Object.freeze({
  admin_panel_access:"Административен панел",staff_mail_access:"Служебна поща",can_manage_news:"Управление на новини",can_manage_events:"Управление на събития",can_manage_initiatives:"Управление на инициативи",can_manage_gallery:"Управление на галерия",can_manage_team:"Управление на екипа",can_manage_documents:"Управление на документи",can_view_registrations:"Преглед на регистрации",can_manage_members:"Управление на членове",can_view_notifications:"Административни известия",can_view_audit_log:"Дневник на действията"
 });
 const MOS_ACTIVITY_FIELDS=Object.freeze({
- ...MOS_ACTIVITY_PERMISSIONS,organization_name:"име на организацията",site_description:"описание на сайта",contact_email:"имейл за контакт",contact_phone:"телефон за контакт",contact_address:"адрес",facebook_url:"Facebook",instagram_url:"Instagram",logo_url:"лого на сайта",favicon_url:"икона на сайта",maintenance_mode:"режим на поддръжка",full_name:"име",role:"роля",admin_unit:"административна роля",status:"статус",avatar_url:"профилна снимка",title:"заглавие",description:"описание",content:"съдържание",summary:"кратко описание",image_url:"изображение",media_urls:"снимки и видеа",published:"публикуване",position:"длъжност",bio:"представяне",phone:"телефон",is_visible_on_website:"видимост на сайта",display_order:"ред на показване"
+ ...MOS_ACTIVITY_PERMISSIONS,organization_name:"име на организацията",site_description:"описание на сайта",contact_email:"имейл за контакт",contact_phone:"телефон за контакт",contact_address:"адрес",facebook_url:"Facebook",instagram_url:"Instagram",logo_url:"лого на сайта",favicon_url:"икона на сайта",maintenance_mode:"режим на поддръжка",full_name:"име",role:"роля",admin_unit:"административна роля",status:"статус",avatar_url:"профилна снимка",title:"заглавие",description:"описание",content:"съдържание",summary:"кратко описание",image_url:"изображение",media_urls:"снимки и видеа",published:"публикуване",position:"длъжност",bio:"представяне",phone:"телефон",is_visible_on_website:"видимост на сайта",display_order:"ред на показване",location:"място",event_date:"начална дата и час",end_date:"крайна дата и час",mime:"тип файл",bytes:"размер",path:"път на файла"
 });
 function mosActivityLabel(dict,key,fallback){return typeof key==="string"&&Object.prototype.hasOwnProperty.call(dict,key)?dict[key]:fallback;}
 function mosActivityDate(value){const d=new Date(value);return Number.isNaN(d.getTime())?"Дата не е посочена":d.toLocaleString("bg-BG",{timeZone:"Europe/Sofia"});}
@@ -2700,6 +2702,12 @@ function mosActivityDetails(log){
  const role=v=>mosRoleCatalog.get(v)?.label||mosActivityLabel(MOS_ACTIVITY_ROLES,v,"Неустановена роля");
  let title=act+" · "+section;const lines=[];
  switch(d.event){
+  case "file_change":{
+   const area=({news:"Новини",events:"Събития",initiatives:"Инициативи",gallery:"Галерия",team:"Екип",branding:"Лого и визия",documents:"Документи"})[d.area]||section;
+   title=(log.action==="INSERT"?"Качване на файл":log.action==="DELETE"?"Изтриване на файл":"Редактиране на файл")+" · "+area;
+   if(typeof d.title==="string"){let fileName=d.title;try{if(d.bucket==="mos-documents")fileName=decodeURIComponent(fileName.replaceAll("_","%"));}catch{}lines.push("Файл: "+fileName);}
+   if(d.mime)lines.push("Тип: "+d.mime);if(Number.isFinite(Number(d.bytes))&&d.bytes!=null)lines.push("Размер: "+Math.max(1,Math.ceil(Number(d.bytes)/1024))+" KB");break;
+  }
   case "role_permissions":{
    title="Променени роля и права"+person;
    if(d.before!=null&&d.after!=null){const before=typeof d.before_name==="string"?d.before_name:role(d.before),after=typeof d.after_name==="string"?d.after_name:role(d.after);lines.push(d.before===d.after?"Роля: "+after+" (без промяна).":"Роля: от "+before+" на "+after+".");}
@@ -2739,7 +2747,8 @@ function mosActivityCard(log){
  const entry=mediaNode("article");entry.style.cssText="padding:13px 0;border-bottom:1px solid #dce5ec;overflow-wrap:anywhere";
  const data=mosActivityDetails(log);
  const name=typeof log.actor_name==="string"&&log.actor_name.trim()?log.actor_name:"Система";
- const role=mosActivityLabel(MOS_ACTIVITY_ROLES,log.actor_role,"");
+ const storedRole=mosHistoryDetails(log).actor_role_name_at_event;
+ const role=typeof storedRole==="string"&&storedRole.trim()?storedRole:mosActivityLabel(MOS_ACTIVITY_ROLES,log.actor_role,"");
  const actor=role&&role!=="Система"&&role!=="Неустановена роля"?name+" · "+role:name;
  const heading=mediaNode("strong",data.title);heading.style.cssText="display:block;color:#102747;font-size:16px;margin-bottom:4px";
  const who=mediaNode("p","Извършил: "+actor);who.style.cssText="margin:3px 0;font-weight:600";
@@ -2780,16 +2789,132 @@ async function loadNotifications(){
   for(const n of notices.data)container.append(mosNotificationCard(n));
  }else if(!canReadAdmin)container.append(mediaNode("p","Няма известия."));
 }
-async function loadAuditLog(){
+
+let mosHistoryState={ticket:0,after:null,target:null,rows:[],busy:false};
+function mosHistoryDetails(log){let d=log.details;if(typeof d==="string"){try{d=JSON.parse(d);}catch{d={};}}return d&&typeof d==="object"&&!Array.isArray(d)?d:{};}
+function mosHistoryValue(value,key){
+ if(value==null)return "Няма стойност";
+ if(typeof value==="boolean")return value?"Да":"Не";
+ if(typeof value==="object"&&value.truncated===true)return String(value.preview||"")+" … (съкратено)";
+ if(Array.isArray(value))return value.length?value.map(v=>typeof v==="string"?v:JSON.stringify(v)).join("\n"):"Няма файлове";
+ if(typeof value==="object")return JSON.stringify(value,null,2);
+ if((key==="event_date"||key==="end_date")&&typeof value==="string")return mosActivityDate(value);
+ return String(value)||"Празно";
+}
+function mosHistoryCard(log,onHistory){
+ const entry=mosActivityCard(log),d=mosHistoryDetails(log);
+ entry.classList.add("mos-history-entry");
+ entry.dataset.action=log.action;
+ if(log.creator_name&&log.action!=="INSERT"&&log.action!=="CREATE"){
+  const creator=mediaNode("p","Първоначално създал: "+log.creator_name);
+  creator.className="mos-history-creator";entry.append(creator);
+ }
+ if(d.changes&&typeof d.changes==="object"&&Object.keys(d.changes).length){
+  const fold=mediaNode("details");fold.className="mos-history-diff";
+  fold.append(mediaNode("summary","Какво е променено"));
+  for(const [key,change] of Object.entries(d.changes)){
+   if(!change||typeof change!=="object")continue;
+   const field=mediaNode("div");field.className="mos-history-field";
+   field.append(mediaNode("strong",mosActivityLabel(MOS_ACTIVITY_FIELDS,key,key)));
+   if(change.private===true)field.append(mediaNode("p","Полето е променено. Стойността не се записва в дневника."));
+   else{
+    const pair=mediaNode("div");pair.className="mos-history-pair";
+    for(const [caption,v,cls] of [["Преди",change.before,"before"],["След",change.after,"after"]]){
+     const cell=mediaNode("div");cell.className="mos-history-value "+cls;
+     cell.append(mediaNode("small",caption),mediaNode("p",mosHistoryValue(v,key)));pair.append(cell);
+    }
+    field.append(pair);
+   }
+   fold.append(field);
+  }
+  entry.append(fold);
+ }else if(log.action==="UPDATE"&&["mos_posts","mos_events","mos_initiatives","mos_gallery","mos_member_details"].includes(log.target_type)&&!d.event){
+  const old=mediaNode("small","По-стар запис: точните предишни и нови стойности не са съхранени.");old.style.color="#64748b";entry.append(old);
+ }
+ if(log.target_id&&log.target_type&&onHistory){
+  const b=mediaButton("История на записа",()=>onHistory(log));b.type="button";b.className="mos-history-link";entry.append(b);
+ }
+ return entry;
+}
+function mosEnsureHistoryUI(){
+ const container=$("admin-audit-list");if(!container)return null;
+ if($("mos-history-controls"))return container;
+ container.replaceChildren();mosHistoryState={ticket:mosHistoryState.ticket+1,after:null,target:null,rows:[],busy:false};
+ const styles=mediaNode("style");styles.textContent=`
+ #admin-audit-list #mos-history-controls{background:#f8fafc;padding:14px;border:1px solid #e2e8f0;border-radius:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+ #mos-history-controls label{display:grid;gap:6px;color:#334155;font-weight:650;font-size:13px;min-width:0}
+ #mos-history-controls select,#mos-history-controls input{border:1px solid #cbd9e7;border-radius:9px;min-height:42px;width:100%;padding:10px;background:white;color:#1e293b;font:inherit}
+ #mos-history-controls .mos-history-search{grid-column:1/-1}
+ #mos-history-controls .mos-history-buttons{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+ #mos-history-controls button,#mos-history-more,#mos-history-target button{border:1px solid #c5d6e5;background:#0f4c81;color:white;border-radius:8px;padding:10px 15px;font-weight:650;cursor:pointer}
+ #mos-history-target{margin:12px 0;padding:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid #b9d5e7;background:#eff6fc;border-radius:10px;color:#0f4c81}
+ #mos-history-target[hidden],#mos-history-more[hidden]{display:none!important}
+ #mos-history-list{display:grid;gap:10px;margin:12px 0}
+ #mos-history-list .mos-history-entry{padding:16px!important;margin:0!important;border:1px solid #e2e8f0!important;border-left:4px solid #7b9bbb!important;border-radius:12px;background:white;min-width:0}
+ #mos-history-list .mos-history-entry[data-action=INSERT],#mos-history-list .mos-history-entry[data-action=CREATE]{border-left-color:#008b79!important}
+ #mos-history-list .mos-history-entry[data-action=UPDATE]{border-left-color:#0f4c81!important}
+ #mos-history-list .mos-history-entry[data-action=DELETE]{border-left-color:#ad4050!important}
+ #mos-history-list .mos-history-creator{color:#475569;font-size:13px;margin:9px 0 2px}
+ #mos-history-list .mos-history-link{display:block;color:#0f4c81;background:#edf5fc;border:1px solid #c8ddeb;border-radius:8px;padding:8px 12px;margin:12px 0 0;font-weight:650;cursor:pointer}
+ #mos-history-list .mos-history-diff{margin:12px 0;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px}
+ #mos-history-list .mos-history-diff summary{cursor:pointer;color:#0f4c81;font-weight:700}
+ #mos-history-list .mos-history-field{padding:10px 0;border-bottom:1px solid #e2e8f0;min-width:0}
+ #mos-history-list .mos-history-field:last-child{border-bottom:0}
+ #mos-history-list .mos-history-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+ #mos-history-list .mos-history-value{padding:10px;border-radius:8px;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+ #mos-history-list .mos-history-value.before{background:#fff1f2;color:#8f2936}
+ #mos-history-list .mos-history-value.after{background:#e8f7f3;color:#075b49}
+ #mos-history-list .mos-history-value p{margin:5px 0 0;font-size:13px;line-height:1.55}
+ #mos-history-status{margin:10px 0;color:#64748b;font-size:13px}
+ @media(max-width:650px){#admin-audit-list #mos-history-controls{grid-template-columns:minmax(0,1fr);padding:10px}#mos-history-list .mos-history-pair{grid-template-columns:minmax(0,1fr)}}
+ `;
+ const controls=mediaNode("div");controls.id="mos-history-controls";
+ const field=(title,child,cls)=>{const label=mediaNode("label",title);if(cls)label.className=cls;label.append(child);return label;};
+ const section=mediaNode("select");section.id="mos-history-section";
+ section.add(new Option("Всички раздели",""));
+ for(const [key,name] of Object.entries(MOS_ACTIVITY_SECTIONS))section.add(new Option(name,key));
+ const action=mediaNode("select");action.id="mos-history-action";
+ for(const [k,v] of [["","Всички действия"],["INSERT","Създаване / качване"],["UPDATE","Редактиране"],["DELETE","Изтриване"]])action.add(new Option(v,k));
+ const search=mediaNode("input");search.type="search";search.id="mos-history-query";search.placeholder="Име на човек или заглавие";search.maxLength=160;
+ const buttons=mediaNode("div");buttons.className="mos-history-buttons";
+ buttons.append(mediaButton("Търси",()=>void loadAuditLog()),mediaButton("Обнови",()=>void loadAuditLog()));
+ controls.append(field("Раздел",section),field("Действие",action),field("Търсене",search,"mos-history-search"),buttons);
+ const target=mediaNode("div");target.id="mos-history-target";target.hidden=true;const targetText=mediaNode("strong");targetText.id="mos-history-target-text";
+ target.append(targetText,mediaButton("Покажи всички",()=>{mosHistoryState.target=null;target.hidden=true;section.value="";action.value="";search.value="";void loadAuditLog();}));
+ const list=mediaNode("div");list.id="mos-history-list";const status=mediaNode("p");status.id="mos-history-status";status.setAttribute("role","status");
+ const more=mediaButton("Покажи още записи",()=>void loadAuditLog(false));more.id="mos-history-more";more.hidden=true;
+ container.append(styles,controls,target,list,status,more);
+ section.addEventListener("change",()=>{mosHistoryState.target=null;target.hidden=true;void loadAuditLog();});action.addEventListener("change",()=>void loadAuditLog());
+ search.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();void loadAuditLog();}});
+ return container;
+}
+function mosOpenRecordHistory(log){
+ const section=$("mos-history-section"),action=$("mos-history-action"),search=$("mos-history-query"),target=$("mos-history-target"),label=$("mos-history-target-text");
+ if(!section||!action||!search||!target||!label||!log.target_id)return;
+ mosHistoryState.target={type:log.target_type,id:log.target_id};
+ section.value=log.target_type;action.value="";search.value="";
+ const d=mosHistoryDetails(log);label.textContent="История на: "+(d.title||log.target_name||mosActivityLabel(MOS_ACTIVITY_SECTIONS,log.target_type,"запис"));
+ target.hidden=false;void loadAuditLog();
+}
+async function loadAuditLog(reset=true){
  if(portal!=="admin"||!hasPermission("can_view_audit_log"))return;
- const container=$("admin-audit-list"),actor=window.MOS_STATE.user?.id;
- if(!container||!actor)return;container.textContent="Зареждане на дневника…";
- const {data,error}=await supabaseClient.rpc("mos_activity_feed",{p_admin:false});
- if(actor!==window.MOS_STATE.user?.id||!hasPermission("can_view_audit_log"))return;
- container.replaceChildren();
- if(error){container.textContent="Дневникът не можа да се зареди. Опитай отново.";return;}
- if(!data?.length){container.textContent="Все още няма записи в дневника.";return;}
- for(const log of data)container.append(mosActivityCard(log));
+ const section=document.querySelector('[data-admin-section="audit"]');if(!section||section.hidden)return;
+ const container=mosEnsureHistoryUI(),actor=window.MOS_STATE.user?.id;if(!container||!actor)return;
+ const list=$("mos-history-list"),status=$("mos-history-status"),more=$("mos-history-more"),state=mosHistoryState;
+ if(reset===false&&state.busy)return;
+ const ticket=++state.ticket;
+ if(reset!==false){state.after=null;state.rows=[];list.replaceChildren();}
+ state.busy=true;more.disabled=true;more.hidden=true;status.textContent="Зареждане на историята…";
+ const args={p_section:state.target?.type||$("mos-history-section").value||null,p_action:$("mos-history-action").value||null,p_query:$("mos-history-query").value.trim()||null,p_target:state.target?.id||null,p_before:state.after,p_limit:40};
+ const {data,error}=await supabaseClient.rpc("mos_content_history",args);
+ if(state!==mosHistoryState||ticket!==state.ticket||actor!==window.MOS_STATE.user?.id||!hasPermission("can_view_audit_log"))return;
+ state.busy=false;more.disabled=false;
+ if(error){status.textContent="Историята не можа да се зареди. Натисни „Обнови“.";return;}
+ const logs=Array.isArray(data)?data:[];
+ for(const log of logs){state.rows.push(log);list.append(mosHistoryCard(log,mosOpenRecordHistory));}
+ if(logs.length)state.after=logs[logs.length-1].id;
+ status.textContent=state.rows.length?"Показани записи: "+state.rows.length:"Няма записи по избраните условия.";
+ more.hidden=logs.length<40;
 }
 
 /* =====================================================
