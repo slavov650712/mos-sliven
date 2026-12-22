@@ -2058,7 +2058,7 @@ function mosDrawRolePicker(picker){
  if(mosRoleReady){for(const [key,r] of mosRoleCatalog)options.push([key,r.label]);}
  else options.push(["mos",roleNames.mos],["member",roleNames.member]);
  picker.replaceChildren(...options.map(([key,label])=>new Option(label,key)));
- for(const opt of picker.options)opt.disabled=!allowedRank(opt.value);
+ for(const opt of picker.options){const protectedRole=opt.value==="admin_mos"&&!isSuperAdmin()&&mosRoleAssignments.get($("permission-user-select")?.value)!=="admin_mos";opt.disabled=!allowedRank(opt.value)||protectedRole;if(protectedRole)opt.title="Само Супер админ назначава Админ МОС, тъй като ролята дава достъп до главната поща.";}
 }
 const MOS_ROLE_TEMPLATE_FIELDS=["admin_panel_access","can_manage_news","can_manage_events","can_manage_initiatives","can_manage_gallery","can_manage_team","can_manage_documents","can_view_notifications"];
 function setupRoleCatalogManager(){
@@ -2422,7 +2422,7 @@ function setupRoles(){
   label.append(picker);
   select.closest("label").after(label,help);
   const note=$("permissions-status").nextElementSibling;
-  if(note?.classList.contains("admin-note")) note.textContent="Супер администратор, Админ МОС и Админ Младежки дом управляват роли според правата си. Супер администраторът създава и настройва ролите.";
+  if(note?.classList.contains("admin-note")) note.textContent="Супер администратор, Админ МОС и Админ Младежки дом управляват роли според правата си. Супер администратор и Админ МОС управляват шаблоните; само Супер админ назначава нов Админ МОС.";
   save.textContent="Запази ролята и правата";
   picker.addEventListener("change",renderRights);
   select.addEventListener("change",()=>{
@@ -2434,7 +2434,7 @@ function setupRoles(){
     const person=window.MOS_STATE.members.find(m=>m.id===select.value);
     const mailOnly=!!document.querySelector('[data-admin-section="mailboxes"]:not([hidden])');
     const chosen=mailOnly?assignedRoleKey(person):picker.value,chosenBase=roleBase(chosen);
-    if(save.disabled || !editablePerson(person) || person.id!==readyMember || !allowedRank(chosen))return;
+    if(save.disabled || !editablePerson(person) || person.id!==readyMember || !allowedRank(chosen) || (chosen==="admin_mos"&&assignedRoleKey(person)!=="admin_mos"&&!isSuperAdmin()))return;
     const rights={};
     for(const key of PERMISSION_KEYS)rights[key]=mailOnly?baseline[key]===true:(chosenBase!=="member"||PUBLIC_SECTION_PERMISSIONS.has(key)) && permissionBox(key)?.checked===true;
     const mail=$("perm-staff-mail").checked,addresses=mail?[...postSelected]:[];
