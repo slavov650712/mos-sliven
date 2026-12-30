@@ -4105,3 +4105,79 @@ if (portal === 'site') {
   supabaseClient.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT")clear();});
   void sync();
 })();
+
+
+// MOS AI chat: server-side API bridge, no provider credentials in this file.
+(() => {
+ const style=document.createElement("style");
+ style.textContent="#mos-ai-centre .mai-chat-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#mos-ai-centre .mai-chat-tabs button[aria-pressed=true]{background:#0f4c81;color:#fff;border-color:#0f4c81}#mos-ai-centre .mai-history{display:flex;flex-direction:column;gap:12px;min-height:180px;max-height:300px;overflow:auto;background:#f5f8fc;border:1px solid #e1e9f1;border-radius:12px;padding:12px}#mos-ai-centre .mai-message{max-width:90%;border-radius:11px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start;background:#fff;border:1px solid #dce5ed;color:#17324b}#mos-ai-centre .mai-message[data-role=user]{align-self:flex-end;background:#e4effb;border-color:#cddced}#mos-ai-centre .mai-message strong{display:block;font-size:12px;margin-bottom:4px;color:#0f4c81}#mos-ai-centre button:disabled{opacity:.55;cursor:not-allowed}#mos-ai-centre .mai-chat-form{display:grid;gap:9px}#mos-ai-centre .mai-chat-form textarea{min-height:82px}#mos-ai-centre .mai-chat-buttons{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}#mos-ai-centre .mai-status{font-size:13px;font-weight:600;color:#526c82}#mos-ai-centre .mai-privacy{font-size:12px;color:#586e81}";
+ document.head.append(style);
+ const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
+ async function call(body){
+  const {data,error}=await supabaseClient.auth.getSession();
+  if(error||!data?.session?.access_token)throw Error("Влез отново с Google.");
+  const res=await fetch("https://mos-sliven-ai.slavov650712.workers.dev/chat",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+data.session.access_token},body:JSON.stringify(body)});
+  const result=await res.json().catch(()=>null);
+  if(!res.ok||!result||result.error)throw Error(result?.error||"Защитената връзка временно не е достъпна.");
+  return result;
+ }
+ function mount(dialog){
+  const body=dialog.querySelector(".mai-body");
+  if(!body||body.dataset.aiChat==="true")return;body.dataset.aiChat="true";
+  const tabs=make("div","","mai-chat-tabs"),history=make("div","","mai-history");
+  history.setAttribute("role","log");history.setAttribute("aria-live","polite");history.setAttribute("aria-label","Разговор");
+  const status=make("div","Проверка на защитената връзка…","mai-status");status.setAttribute("role","status");
+  const privacy=make("div","Безплатният Gemini може да използва текста за подобряване на услугите. Не въвеждай пароли, ключове, лични данни или служебна кореспонденция.","mai-privacy");
+  const taskNotice=make("div","Чатът дава предложения за задачи. Промените по сайта, роли, поща и код все още не се изпълняват автоматично.","mai-notice");
+  const form=make("form","","mai-chat-form");
+  const label=make("label","Твоята задача");label.htmlFor="mai-chat-input";
+  const input=make("textarea");input.id="mai-chat-input";input.maxLength=6000;input.placeholder="Напиши задача или въпрос…";
+  const actions=make("div","","mai-chat-buttons");
+  const reset=make("button","Нов разговор");reset.type="button";
+  const send=make("button","Изпрати","mai-open");send.type="submit";
+  actions.append(reset,send);form.append(label,input,actions);
+  const defs=[["chatgpt","ChatGPT"],["gemini","Gemini"],["claude","Claude"]];
+  let provider="gemini",configured=false,busy=false,messages=[],generation=0,ready=false;
+  const buttons=new Map();
+  function add(role,text){
+   const el=make("div","","mai-message");el.dataset.role=role;
+   el.append(make("strong",role==="user"?"Ти":defs.find(x=>x[0]===provider)?.[1]||"AI"),make("div",text));history.append(el);history.scrollTop=history.scrollHeight;return el;
+  }
+  function update(){
+   for(const [id,b] of buttons)b.setAttribute("aria-pressed",String(id===provider));
+   const can=provider==="gemini"&&configured&&ready&&!busy;
+   send.disabled=!can;input.disabled=!can;reset.disabled=busy;
+   if(provider!=="gemini")status.textContent="Не е свързан: необходим е отделен API достъп. Не са активирани платени услуги.";
+   else if(!ready)status.textContent="Проверка на защитената връзка…";
+   else if(!configured)status.textContent="Gemini не е конфигуриран или връзката е недостъпна.";
+   else status.textContent=busy?"Gemini подготвя отговор…":"Gemini – защитена връзка, безплатна тарифа.";
+  }
+  function choose(id){
+   if(busy)return;provider=id;generation++;messages=[];history.replaceChildren();input.value="";
+   if(id==="gemini")add("model","Здравей! Напиши какво искаш да подобрим в сайта на МОС.");
+   else add("model","Този асистент още няма API връзка. Не е включено автоматично таксуване.");
+   update();
+  }
+  for(const [id,name] of defs){const b=make("button",name);b.type="button";b.onclick=()=>choose(id);buttons.set(id,b);tabs.append(b);}
+  reset.onclick=()=>choose(provider);
+  form.onsubmit=async e=>{
+   e.preventDefault();const text=input.value.trim();if(!text||busy||!configured||provider!=="gemini")return;
+   if(messages.length>=12){status.textContent="Започни нов разговор, за да останем в безопасния лимит.";return;}
+   const rev=generation;busy=true;messages.push({role:"user",text});const pendingBubble=add("user",text);input.value="";update();
+   try{
+    const result=await call({op:"chat",provider:"gemini",messages});
+    if(rev!==generation||!dialog.isConnected)return;
+    messages.push({role:"model",text:result.text});add("model",result.text);
+    busy=false;update();
+   }catch(error){
+    if(rev!==generation||!dialog.isConnected)return;
+    messages.pop();pendingBubble.remove();input.value=text;busy=false;update();status.textContent=error.message;
+   }
+  };
+  body.replaceChildren(tabs,status,history,form,privacy,taskNotice);choose("gemini");
+  void call({op:"status"}).then(s=>{if(!dialog.isConnected)return;configured=s.gemini===true;ready=true;update();}).catch(error=>{if(!dialog.isConnected)return;ready=true;update();status.textContent=error.message;});
+ }
+ const scan=()=>{const dialog=document.getElementById("mos-ai-centre");if(dialog)mount(dialog);};
+ new MutationObserver(scan).observe(document.body,{childList:true});
+ scan();
+})();
