@@ -4007,3 +4007,101 @@ if (portal === 'site') {
 
 // Reference-inspired, presentation-only workspace styling.
 (()=>{if(!['admin','mail'].includes(portal))return;const referenceStyle=document.createElement('style');referenceStyle.id='mos-reference-workspace-design';referenceStyle.textContent="\nbody[data-mos-workspace]{\n --work-blue:#0f4c81;--work-dark:#0a355c;--work-accent:#007e73;\n --work-bg:#f4f7fb;--work-border:#e2e8f0;--work-text:#1e293b;\n background:var(--work-bg)!important;color:var(--work-text);\n font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,Oxygen,Ubuntu,sans-serif;\n}\nbody[data-mos-workspace] .header{border-bottom:1px solid #dfe7ef!important;box-shadow:0 3px 14px #0f4c8108!important}\nbody[data-mos-workspace] #mos-profile-card{background:#fff!important;border-color:#e2e8f0!important}\nbody[data-mos-workspace] .access-page{max-width:1480px!important;padding-top:24px!important}\nbody[data-mos-workspace] .admin-heading h1,body[data-mos-workspace] .access-card>h2{font-size:29px!important;letter-spacing:-.65px;color:#0f4c81!important;font-weight:750!important}\nbody[data-mos-workspace] .admin-heading{margin-bottom:20px!important}\nbody[data-mos-workspace=\"admin\"] .admin-layout{grid-template-columns:252px minmax(0,1fr)!important;gap:22px!important}\nbody[data-mos-workspace=\"admin\"] .admin-sidebar{\n background:#fff!important;border:1px solid #e2e8f0!important;border-radius:14px!important;\n padding:13px!important;gap:4px!important;box-shadow:0 10px 25px #0f4c810c!important;\n}\nbody[data-mos-workspace=\"admin\"] .admin-tab:not([hidden]){\n color:#334155!important;background:transparent!important;font-size:14px!important;font-weight:600!important;\n padding:11px 12px!important;min-height:44px!important;border-radius:9px!important;box-shadow:none;\n}\nbody[data-mos-workspace=\"admin\"] .admin-tab::before{color:#497498!important;font-size:18px}\nbody[data-mos-workspace=\"admin\"] .admin-tab.active{\n background:#0f4c81!important;color:#fff!important;box-shadow:0 4px 10px #0f4c8126!important\n}\nbody[data-mos-workspace=\"admin\"] .admin-tab.active::before{color:#fff!important}\nbody[data-mos-workspace=\"admin\"] .admin-tab:hover:not(.active){background:#eaf2f9!important;color:#0a355c!important}\nbody[data-mos-workspace=\"admin\"] .admin-section:not([data-admin-section=dashboard]){\n border:1px solid #e2e8f0!important;border-radius:14px!important;\n padding:24px!important;background:#fff!important;box-shadow:0 10px 25px #0f4c810c!important\n}\nbody[data-mos-workspace=\"admin\"] [data-admin-section=dashboard]:not([hidden]){gap:16px!important}\nbody[data-mos-workspace=\"admin\"] .admin-section h2{color:#0f4c81!important;font-size:24px!important;font-weight:740!important;letter-spacing:-.45px}\nbody[data-mos-workspace=\"admin\"] .admin-section>p{color:#64748b!important}\nbody[data-mos-workspace=\"admin\"] .admin-grid{gap:14px!important}\nbody[data-mos-workspace=\"admin\"] .admin-stat{\n background:#fff!important;border:1px solid #e2e8f0!important;border-radius:14px!important;\n padding:20px 17px!important;min-height:122px!important;box-shadow:0 10px 25px #0f4c810c!important;\n}\nbody[data-mos-workspace=\"admin\"] .admin-stat strong{color:#0f4c81!important;font-weight:750!important}\nbody[data-mos-workspace=\"admin\"] .admin-stat span{color:#64748b!important;font-size:13px!important;font-weight:600!important}\nbody[data-mos-workspace=\"admin\"] .admin-stat::after{border-radius:11px;background:#e6f7f5;color:#007e73}\nbody[data-mos-workspace=\"admin\"] .admin-stat:has(#stat-pending)::after{background:#fff3dc;color:#9a5c00}\nbody[data-mos-workspace=\"admin\"] .admin-stat:has(#stat-news)::after{background:#e5eff9;color:#0f4c81}\nbody[data-mos-workspace=\"admin\"] .admin-stat:has(#stat-events)::after{background:#e6f7f5;color:#007e73}\nbody[data-mos-workspace=\"admin\"] :is(#mos-site-lock-control,#mos-admin-delegation,#mos-visitor-statistics,#mos-workspace-actions){\n border:1px solid #e2e8f0!important;border-radius:14px!important;box-shadow:0 10px 25px #0f4c810c!important\n}\nbody[data-mos-workspace=\"admin\"] :is(#mos-site-lock-control,#mos-workspace-actions) h3{color:#0f4c81!important;font-weight:700!important}\nbody[data-mos-workspace=\"admin\"] #mos-workspace-actions .workspace-shortcut{\n background:#f7faff!important;color:#0f4c81!important;border:1px solid #e2e8f0!important;border-radius:10px!important;\n font-family:inherit;font-weight:600;min-height:56px;\n}\nbody[data-mos-workspace=\"admin\"] #mos-workspace-actions .workspace-shortcut:hover{background:#e8f2fb!important;border-color:#a9c5df!important}\nbody[data-mos-workspace=\"admin\"] #mos-workspace-actions .workspace-shortcut span:first-child{background:#e4effa!important;color:#0f4c81!important}\nbody[data-mos-workspace=\"admin\"] #mos-admin-delegation .mad-header{background:#0f4c81!important}\nbody[data-mos-workspace=\"admin\"] .admin-form{background:#f8fafc!important;border-color:#e2e8f0!important;border-radius:12px!important}\nbody[data-mos-workspace=\"admin\"] .admin-form :is(input,textarea,select):focus{outline:2px solid #7ab7de!important;outline-offset:1px}\nbody[data-mos-workspace=\"admin\"] .admin-form label{color:#334155!important}\nbody[data-mos-workspace=\"admin\"] table th{background:#f1f5f9!important;color:#475569!important;border-color:#e2e8f0!important;letter-spacing:.25px}\nbody[data-mos-workspace=\"admin\"] .admin-table-wrap{border-color:#e2e8f0!important}\nbody[data-mos-workspace=\"mail\"] #mos-push-panel{background:#e6f7f5!important;border-color:#cae8e4!important;color:#145850!important}\nbody[data-mos-workspace=\"mail\"] #mos-push-panel button{background:#007e73!important;color:#fff!important}\n@media(min-width:1001px){\n body[data-mos-workspace=\"admin\"] .admin-sidebar{top:116px!important;max-height:calc(100vh - 134px);overflow-y:auto!important;scrollbar-width:thin}\n}\n@media(max-width:1000px){\n body[data-mos-workspace=\"admin\"] .admin-layout{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}\n body[data-mos-workspace=\"admin\"] .admin-sidebar{padding:9px!important}\n body[data-mos-workspace=\"admin\"] .admin-tab:not([hidden]){font-size:13px!important;min-height:40px!important}\n}\n@media(max-width:650px){\n body[data-mos-workspace] .access-page{padding-top:14px!important}\n body[data-mos-workspace] .admin-heading h1,body[data-mos-workspace] .access-card>h2{font-size:24px!important}\n body[data-mos-workspace=\"admin\"] .admin-stat{min-height:100px!important;padding:12px!important}\n body[data-mos-workspace=\"admin\"] .admin-grid{gap:10px!important}\n body[data-mos-workspace=\"admin\"] .admin-section:not([data-admin-section=dashboard]){padding:14px!important}\n body[data-mos-workspace=\"admin\"] [data-admin-section=dashboard]:not([hidden]){gap:12px!important}\n}\n";document.head.append(referenceStyle);})();
+
+
+// MOS AI centre — owner-only navigation. No credentials or private data are exposed.
+(() => {
+  const ownerEmailDigest = "45eb98027e8d156edb19650518ccaa11b4f6cf2f894ebdde93b3a08750fda9d2";
+  let epoch = 0;
+  let dialog = null;
+  let shortcut = null;
+  const providers = [
+    {name:"ChatGPT", url:"https://chatgpt.com/", mark:"C", tint:"#e4f4ed"},
+    {name:"Gemini", url:"https://gemini.google.com/app?hl=bg", mark:"G", tint:"#e5efff"},
+    {name:"Claude", url:"https://claude.ai/new", mark:"A", tint:"#faeadf"}
+  ];
+  function node(tag, label, cls) {
+    const el = document.createElement(tag);
+    if (label) el.textContent = label;
+    if (cls) el.className = cls;
+    return el;
+  }
+  async function eligible(user) {
+    if (!user?.email || !user.email_confirmed_at || !isSuperAdmin() ||
+        window.MOS_STATE?.user?.id !== user.id) return false;
+    const bytes = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(user.email.trim().toLowerCase()));
+    return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")===ownerEmailDigest;
+  }
+  function clear() {
+    epoch++;
+    if (dialog?.open) dialog.close();
+    dialog?.remove(); shortcut?.remove();
+    dialog = null; shortcut = null;
+  }
+  const style = node("style");
+  style.textContent = "#mos-ai-centre{box-sizing:border-box;width:min(760px,calc(100% - 24px));max-height:90vh;padding:0;border:1px solid #dce5ed;border-radius:20px;background:#fff;color:#17324b;box-shadow:0 24px 80px #10274755;font:14px/1.5 system-ui,sans-serif;overflow:auto}#mos-ai-centre::backdrop{background:#10274788}#mos-ai-centre .mai-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:24px;border-bottom:1px solid #e1e9f1;background:#f4f8fc}#mos-ai-centre h2{margin:0;color:#0f4c81;font-size:25px}#mos-ai-centre p{margin:5px 0;color:#586e81}#mos-ai-centre .mai-body{padding:24px;display:grid;gap:18px}#mos-ai-centre .mai-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}#mos-ai-centre .mai-card{display:grid;gap:10px;border:1px solid #dce5ed;border-radius:14px;padding:14px;min-width:0}#mos-ai-centre .mai-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;font-size:19px;font-weight:800}#mos-ai-centre .mai-card strong{font-size:17px}#mos-ai-centre small{color:#64748b}#mos-ai-centre button,#mos-ai-centre a{font:650 13px/1.4 system-ui;text-decoration:none;cursor:pointer;border:1px solid #d9e3ed;border-radius:9px;padding:9px 13px;color:#0f4c81;background:#fff;text-align:center}#mos-ai-centre .mai-open{background:#0f4c81;color:white;border-color:#0f4c81}#mos-ai-centre .mai-notice{border-radius:12px;padding:13px;background:#eef5fc;color:#25496d}#mos-ai-centre label{display:block;font-weight:700;margin-bottom:6px}#mos-ai-centre textarea{width:100%;box-sizing:border-box;border:1px solid #cdd9e4;border-radius:9px;padding:12px;min-height:110px;font:inherit;color:#17324b;resize:vertical}#mos-ai-centre .mai-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:8px}@media(max-width:600px){#mos-ai-centre .mai-grid{grid-template-columns:1fr}#mos-ai-centre .mai-top,#mos-ai-centre .mai-body{padding:16px}}";
+  document.head.append(style);
+  function openCentre() {
+    dialog = node("dialog");
+    dialog.id="mos-ai-centre";
+    dialog.setAttribute("aria-label","AI център за управление");
+    const header=node("div","","mai-top");
+    const heading=node("div");
+    heading.append(node("h2","AI център"),node("p","Личен раздел на главния администратор"));
+    const close=node("button","Затвори"); close.type="button";close.onclick=()=>dialog?.close();
+    header.append(heading,close);
+    const body=node("div","","mai-body");
+    const grid=node("div","","mai-grid");
+    for (const p of providers) {
+      const card=node("div","","mai-card");
+      const mark=node("span",p.mark,"mai-mark"); mark.style.background=p.tint;
+      mark.setAttribute("aria-hidden","true");
+      const link=node("a","Отвори приложението","mai-open");
+      link.href=p.url;link.target="_blank";link.rel="noopener noreferrer";
+      card.append(mark,node("strong",p.name),node("small","Връзка със системата: не е активирана"),link);
+      grid.append(card);
+    }
+    const notice=node("div","","mai-notice");
+    notice.append(node("strong","Защитено свързване"),node("p","Директният чат в МОС и автоматичното управление все още не са свързани. Няма предоставени системни ключове, права до данни или платени услуги."));
+    const draft=node("section");
+    const label=node("label","Подготви задача за асистент");label.htmlFor="mos-ai-task";
+    const area=node("textarea");area.id="mos-ai-task";area.placeholder="Например: предложи идеи за подобряване на сайта на МОС.";
+    const help=node("small","Не поставяй пароли, API ключове или лични данни на членове.");
+    const actions=node("div","","mai-actions");
+    const copy=node("button","Копирай задачата");copy.type="button";
+    const status=node("span");status.setAttribute("role","status");
+    copy.onclick=async()=>{if(!area.value.trim()){status.textContent="Първо напиши задача.";return;}try{await navigator.clipboard.writeText(area.value.trim());status.textContent="Копирано. Постави в избрания асистент.";}catch{area.select();status.textContent="Маркирано за ръчно копиране.";}};
+    actions.append(copy,status);draft.append(label,area,help,actions);
+    body.append(grid,notice,draft);
+    dialog.append(header,body);document.body.append(dialog);
+    const opened=dialog;
+    opened.addEventListener("close",()=>{opened.remove();if(dialog===opened){dialog=null;shortcut?.focus();}},{once:true});
+    dialog.showModal();
+  }
+  async function sync() {
+    clear();
+    const stamp=epoch;
+    const user=window.MOS_STATE?.user;
+    if (!user || !crypto.subtle) return;
+    try {
+      if (!(await eligible(user)) || stamp!==epoch) return;
+      const menu=document.getElementById("mos-profile-links");
+      if (!menu) return;
+      shortcut=node("button","AI център","login-button");shortcut.type="button";shortcut.id="mos-ai-centre-shortcut";
+      menu.append(shortcut);
+      shortcut.onclick=async()=>{
+        const current=epoch;
+        try {
+          const {data,error}=await supabaseClient.auth.getUser();
+          if(error || !(await eligible(data?.user)) || current!==epoch){clear();return;}
+          if(!dialog?.open)openCentre();
+        } catch { clear(); }
+      };
+    } catch { clear(); }
+  }
+  const loggedIn=showLoggedInMenu, loggedOut=showLoggedOutMenu;
+  showLoggedInMenu=function(...args){const result=loggedIn.apply(this,args);void sync();return result;};
+  showLoggedOutMenu=function(...args){clear();return loggedOut.apply(this,args);};
+  supabaseClient.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT")clear();});
+  void sync();
+})();
