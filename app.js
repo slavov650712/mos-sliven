@@ -203,13 +203,14 @@ function syncPostAdminAccess(){
 let mosStaffLoadRevision=0;
 async function mosRefreshStaffAddressLabel(userId=window.MOS_STATE.user?.id){
  const label=$("mos-profile-staff-address");
+ const link=$("mos-integrated-mail-link");if(link){link.hidden=true;link.style.display="none";}
  if(!label||!userId)return;
  label.hidden=true;label.textContent="";
  try{
   const {data,error}=await supabaseClient.from("mos_staff_addresses").select("address").eq("profile_id",userId).order("address");
   if(error||window.MOS_STATE.user?.id!==userId||window.MOS_STATE.profile?.status!=="approved")return;
   const addresses=(data||[]).map(row=>row.address);
-  label.textContent=addresses.join(" · ");label.hidden=!addresses.length;
+  label.textContent=addresses.join(" · ");label.hidden=!addresses.length;if(link){link.hidden=!addresses.length;link.style.display=addresses.length?"inline-flex":"none";}
  }catch{}
 }
 function setupPostAdminSection(){
@@ -217,7 +218,7 @@ function setupPostAdminSection(){
  if(!members||!memberTab)return;
  const tab=mediaNode("button","Служебни адреси");tab.type="button";tab.className="admin-tab";tab.dataset.adminTab="mailboxes";tab.hidden=tab.disabled=true;memberTab.after(tab);
  const section=mediaNode("section");section.className="admin-section";section.dataset.adminSection="mailboxes";section.hidden=true;section.inert=true;
- section.innerHTML='<h2>Служебни адреси</h2><p>Свържи вече създаден служебен имейл с одобрен профил. Единствено Супер администраторът може да добавя или премахва адреси.</p><div class="admin-form"><label>Потребител<select id="mos-staff-profile"><option value="">Избери профил</option></select></label><div id="mos-staff-list" class="admin-list"></div><label>Съществуващ служебен адрес<input id="mos-staff-input" type="email" placeholder="име@mossliven.com" autocomplete="off"></label><button id="mos-staff-add" type="button" class="button button-primary" disabled>Добави адрес към профила</button><button id="mos-staff-refresh" type="button" class="button button-secondary">Обнови</button><p id="mos-staff-status" role="status"></p></div><p>Това свързва само адреса с профила. Не създава пощенска кутия, не предоставя достъп до писма и не променя пароли.</p>';
+ section.innerHTML='<h2>Служебни адреси</h2><p>Свържи вече създаден служебен имейл с одобрен профил. Единствено Супер администраторът може да добавя или премахва адреси.</p><div class="admin-form"><label>Потребител<select id="mos-staff-profile"><option value="">Избери профил</option></select></label><div id="mos-staff-list" class="admin-list"></div><label>Съществуващ служебен адрес<input id="mos-staff-input" type="email" placeholder="име@mossliven.com" autocomplete="off"></label><button id="mos-staff-add" type="button" class="button button-primary" disabled>Добави адрес към профила</button><button id="mos-staff-refresh" type="button" class="button button-secondary">Обнови</button><p id="mos-staff-status" role="status"></p></div><p>След като свържеш адрес, активирай кутията еднократно. Членовете влизат през профила си без допълнителна парола.</p><a class="button button-secondary" href="/mail/?manage=1">Активирай пощенски кутии</a>';
  members.after(section);
  const picker=$("mos-staff-profile"),input=$("mos-staff-input"),list=$("mos-staff-list"),add=$("mos-staff-add"),status=$("mos-staff-status");
  let busy=false;
@@ -702,6 +703,7 @@ function showLoggedOutMenu() {
   if ($("user-menu")) $("user-menu").hidden = true;
   if ($("admin-panel-nav-link")) $("admin-panel-nav-link").hidden = true;
   if ($("staff-mail-nav-link")) $("staff-mail-nav-link").hidden = true;
+  if($("mos-integrated-mail-link")){$("mos-integrated-mail-link").hidden=true;$("mos-integrated-mail-link").style.display="none";}
   if($("mos-profile-staff-address")){$("mos-profile-staff-address").hidden=true;$("mos-profile-staff-address").textContent="";}
   resetAccess();
   syncMemberAccess();
@@ -847,6 +849,7 @@ function mosRenderProfileCard(user,profile){
   const roleNode=document.createElement("small");roleNode.id="mos-profile-role";
   const staffLine=document.createElement("small");staffLine.id="mos-profile-staff-address";staffLine.hidden=true;staffLine.style.cssText="font-size:11px;color:#0f4c81;overflow-wrap:anywhere;max-width:235px";
   const shortcuts=document.createElement("div");shortcuts.id="mos-profile-links";
+  const integratedMail=document.createElement("a");integratedMail.id="mos-integrated-mail-link";integratedMail.href="/mail/";integratedMail.className="login-button";integratedMail.textContent="Служебна поща";integratedMail.hidden=true;integratedMail.style.display="none";shortcuts.append(integratedMail);
   for(const id of ["admin-panel-nav-link","staff-mail-nav-link"]){const link=$(id);if(link)shortcuts.append(link);}
   const photoButton=document.createElement("button");photoButton.type="button";photoButton.className="login-button";photoButton.id="mos-my-photo";photoButton.textContent="Профилна снимка";photoButton.onclick=()=>{const current=window.MOS_STATE?.user;if(current)void mosAvatarDialog(current.id,window.MOS_STATE.profile?.full_name||current.user_metadata?.name);};shortcuts.append(photoButton);
   textBox.append(name,roleNode,staffLine,shortcuts);card.append(avatar,textBox,logout);menu.append(card);
