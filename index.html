@@ -106,7 +106,7 @@
   <div id="user-menu" hidden>
     <span id="logged-user-name"></span>
     <a class="login-button" id="admin-panel-nav-link" href="#админ-панел" data-page="админ-панел" hidden>Панел</a>
-    <a class="login-button" id="staff-mail-nav-link" href="#служебна-поща" data-page="служебна-поща" hidden>Служебна поща</a>
+    <span id="staff-mail-nav-link" hidden aria-hidden="true" style="display:none!important"></span>
     <button type="button" class="login-button" id="logout-button">Изход</button>
   </div>
 </header>
@@ -381,15 +381,7 @@
     </section>
   </section>
 
-  <section class="page-view" id="page-служебна-поща" data-view="служебна-поща" hidden>
-    <section class="access-page">
-      <div class="access-card">
-        <p class="eyebrow">ВЪТРЕШНА КОМУНИКАЦИЯ</p><h2>Служебна поща</h2>
-        <p>Служебните пощенски кутии, до които имаш разрешен достъп.</p>
-        <div id="staff-mailbox-list" class="admin-empty">Пощенските кутии ще се зареждат тук.</div>
-      </div>
-    </section>
-  </section>
+  <div id="staff-mailbox-list" hidden aria-hidden="true"></div>
 </main>
 
 <footer class="footer">
@@ -401,14 +393,13 @@
 (function () {
   const allowedPages = [
     "начало", "за-нас", "инициативи", "новини", "събития",
-    "екип", "галерия", "контакти", "вход", "админ-панел", "служебна-поща"
+    "екип", "галерия", "контакти", "вход", "админ-панел"
   ];
 
   function showPage(page, updateHistory = true) {
     if (!allowedPages.includes(page)) page = "начало";
 
     if (page === "админ-панел" && !window.MOS_ACCESS?.adminPanel) page = "начало";
-    if (page === "служебна-поща" && !window.MOS_ACCESS?.staffMail) page = "начало";
 
     document.querySelectorAll("[data-view]").forEach(section => {
       section.hidden = section.dataset.view !== page;
@@ -458,6 +449,6 @@
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="app.js?v=5872ce4"></script>
+<script src="app.js?v=7d984b2"></script>
 </body>
 </html>
