@@ -3728,7 +3728,7 @@ html body .folder[data-mos-ui-icon]::before{height:17px!important;width:17px!imp
 html body .navigation a[data-mos-ui-icon]::before{width:14px!important;height:14px!important;min-width:14px!important}
 @media(max-width:1180px){html body .navigation a[data-mos-ui-icon]::before{display:none!important}}
 html body :is(button,a)[data-mos-ui-icon]:focus-visible{outline:2px solid #4386d1!important;outline-offset:3px}
-`;document.head.append(style);
+`;style.textContent+=Object.entries(shapes).map(([name,path])=>'html body [data-mos-ui-icon="'+name+'"]{--mos-ui-icon:'+url(svg(path))+'}').join("\n")+'html body [data-mos-ui-icon="google"]{--mos-ui-icon:'+url(google)+'}';document.head.append(style);
 const bySection={dashboard:"dashboard",members:"users",mailboxes:"mail",news:"news",events:"calendar",initiatives:"idea",gallery:"image",team:"users",documents:"file",registrations:"users",notifications:"bell",audit:"history",settings:"settings"};
 const byId={"login-nav-link":"google","google-login":"google","mos-integrated-mail-link":"mail","admin-panel-nav-link":"dashboard","logout-button":"logout","mos-my-photo":"camera","mos-mobile-nav-toggle":"menu","mos-cookie-footer":"cookie","compose":"edit","refresh":"refresh","manageToggle":"shield","activate":"unlock","deactivate":"lock","send":"send","prev":"back","next":"arrow","closeCompose":"close","cancelCompose":"close","adminLink":"dashboard"};
 const rules=[
