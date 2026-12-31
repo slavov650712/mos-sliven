@@ -13,7 +13,7 @@ const MOS_CONFIG = {
 
 const googleCallback = MOS_CONFIG.siteUrl + "/?portal=google";
 const googleAttemptKey = "mos-google-flow-v1";
-let mosGoogleReturnPortal = new URLSearchParams(location.search).get("return")==="mail" ? "mail" : null;
+let mosGoogleReturnPortal = null;
 const googleReply = (() => {
   if(location.origin!==MOS_CONFIG.siteUrl || location.pathname!=="/" || location.search!=="?portal=google")return null;
   const params=new URLSearchParams(location.hash.slice(1));
@@ -53,7 +53,7 @@ async function finishGoogle(){
     const age=Date.now()-attempt?.started;
     if(!attempt?.nonce || !attempt.state || !Number.isFinite(age) || age<0 || age>900000 ||
        reply.get("state")!==attempt.state || reply.has("error") || !reply.get("id_token"))throw Error();
-    mosGoogleReturnPortal=attempt.returnPortal==="mail"?"mail":null;
+    mosGoogleReturnPortal=null;
     const token=reply.get("id_token");
     reply.delete("id_token");
     const {data,error}=await supabaseClient.auth.signInWithIdToken({provider:"google",token,nonce:attempt.nonce});
@@ -185,24 +185,97 @@ function syncRegistrationsAccess(){
 }
 
 function canManagePostSection(){
- return portal==="admin"&&window.MOS_ACCESS.adminPanel===true&&canAssignRoles();
+ return portal==="admin"&&window.MOS_ACCESS.adminPanel===true&&isSuperAdmin();
 }
 function syncPostAdminAccess(){
  const tab=document.querySelector('[data-admin-tab="mailboxes"]'),section=document.querySelector('[data-admin-section="mailboxes"]');
  if(!tab||!section)return;
  const allowed=canManagePostSection();
  tab.hidden=tab.disabled=!allowed;section.inert=!allowed;
- if(!isFullAdmin())$("mos-mailbox-manager")?.remove();if(!isSuperAdmin())$("mos-admin-delegation")?.remove();
- if(!allowed){const wasOpen=!section.hidden;section.hidden=true;if(wasOpen)document.querySelector('[data-admin-tab="dashboard"]')?.click();}
+ if(!allowed){
+  const wasOpen=!section.hidden;section.hidden=true;
+  $("mos-staff-profile")?.replaceChildren(new Option("Избери профил",""));
+  $("mos-staff-list")?.replaceChildren();
+  if($("mos-staff-input"))$("mos-staff-input").value="";
+  if(wasOpen)document.querySelector('[data-admin-tab="dashboard"]')?.click();
+ }
+}
+let mosStaffLoadRevision=0;
+async function mosRefreshStaffAddressLabel(userId=window.MOS_STATE.user?.id){
+ const label=$("mos-profile-staff-address");
+ if(!label||!userId)return;
+ label.hidden=true;label.textContent="";
+ try{
+  const {data,error}=await supabaseClient.from("mos_staff_addresses").select("address").eq("profile_id",userId).order("address");
+  if(error||window.MOS_STATE.user?.id!==userId||window.MOS_STATE.profile?.status!=="approved")return;
+  const addresses=(data||[]).map(row=>row.address);
+  label.textContent=addresses.join(" · ");label.hidden=!addresses.length;
+ }catch{}
 }
 function setupPostAdminSection(){
  const members=document.querySelector('[data-admin-section="members"]'),memberTab=document.querySelector('[data-admin-tab="members"]');
  if(!members||!memberTab)return;
- const tab=mediaNode("button","Пощи");tab.type="button";tab.className="admin-tab";tab.dataset.adminTab="mailboxes";tab.hidden=tab.disabled=true;memberTab.after(tab);
+ const tab=mediaNode("button","Служебни адреси");tab.type="button";tab.className="admin-tab";tab.dataset.adminTab="mailboxes";tab.hidden=tab.disabled=true;memberTab.after(tab);
  const section=mediaNode("section");section.className="admin-section";section.dataset.adminSection="mailboxes";section.hidden=true;section.inert=true;
- section.innerHTML='<h2>Пощи</h2><p>Служебните адреси, пощенските кутии и правата за достъп се управляват в Purelymail.</p><div class="admin-note">Одобрените членове отварят служебната поща от менюто на сайта. Всеки влиза с личния си служебен адрес и парола за Purelymail.</div><div style="display:flex;flex-wrap:wrap;gap:12px"><a class="admin-action" href="https://purelymail.com/manage/users" target="_blank" rel="noopener noreferrer">Управление на пощенските кутии</a><a class="admin-action secondary" href="https://inbox.purelymail.com/" target="_blank" rel="noopener noreferrer">Отвори пощата</a></div>';
+ section.innerHTML='<h2>Служебни адреси</h2><p>Свържи вече създаден служебен имейл с одобрен профил. Единствено Супер администраторът може да добавя или премахва адреси.</p><div class="admin-form"><label>Потребител<select id="mos-staff-profile"><option value="">Избери профил</option></select></label><div id="mos-staff-list" class="admin-list"></div><label>Съществуващ служебен адрес<input id="mos-staff-input" type="email" placeholder="име@mossliven.com" autocomplete="off"></label><button id="mos-staff-add" type="button" class="button button-primary" disabled>Добави адрес към профила</button><button id="mos-staff-refresh" type="button" class="button button-secondary">Обнови</button><p id="mos-staff-status" role="status"></p></div><p>Това свързва само адреса с профила. Не създава пощенска кутия, не предоставя достъп до писма и не променя пароли.</p>';
  members.after(section);
- document.addEventListener("click",event=>{if(event.target.closest('[data-admin-tab="mailboxes"]')&&!canManagePostSection()){event.preventDefault();event.stopImmediatePropagation();syncPostAdminAccess();}},true);
+ const picker=$("mos-staff-profile"),input=$("mos-staff-input"),list=$("mos-staff-list"),add=$("mos-staff-add"),status=$("mos-staff-status");
+ let busy=false;
+ const update=()=>{picker.disabled=busy||!canManagePostSection();input.disabled=add.disabled=busy||!canManagePostSection()||!picker.value;};
+ async function loadAddresses(){
+  const target=picker.value,rev=++mosStaffLoadRevision;
+  list.replaceChildren();update();if(!canManagePostSection()||!target)return;
+  list.textContent="Зареждане…";
+  const {data,error}=await supabaseClient.from("mos_staff_addresses").select("address").eq("profile_id",target).order("address");
+  if(rev!==mosStaffLoadRevision||picker.value!==target||!canManagePostSection())return;
+  list.replaceChildren();
+  if(error){list.textContent="Неуспешно зареждане. Опитай отново.";return;}
+  if(!data?.length)list.textContent="Няма свързани служебни адреси.";
+  for(const row of data||[]){
+   const item=mediaNode("div");item.className="post-assigned-row";item.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;flex-wrap:wrap";
+   const value=mediaNode("strong",row.address),remove=mediaNode("button","Премахни");remove.type="button";remove.className="post-detach";
+   remove.onclick=async()=>{
+    if(busy||!canManagePostSection()||picker.value!==target||!confirm("Да прекратя ли свързването на "+row.address+" с този профил? Самата пощенска кутия няма да се изтрие."))return;
+    busy=true;update();remove.disabled=true;
+    try{
+     const {data:deleted,error}=await supabaseClient.from("mos_staff_addresses").delete().eq("profile_id",target).eq("address",row.address).select("address");
+     if(error||deleted?.length!==1)throw Error("Промяната не е потвърдена.");
+     showMessage(status,"Адресът е премахнат от профила.",true);
+     await mosRefreshStaffAddressLabel();
+    }catch{showMessage(status,"Адресът не можа да бъде премахнат.");}
+    finally{busy=false;update();if(canManagePostSection())await loadAddresses();}
+   };item.append(value,remove);list.append(item);
+  }
+ }
+ async function loadProfiles(){
+  if(!canManagePostSection()||busy)return;
+  const previous=picker.value||window.MOS_STATE.user?.id||"",actor=window.MOS_STATE.user?.id;
+  busy=true;update();status.textContent="Зареждане на профилите…";
+  try{
+   const {data,error}=await supabaseClient.from("profiles").select("id,full_name,role").eq("status","approved").order("full_name");
+   if(error)throw error;
+   if(!canManagePostSection()||actor!==window.MOS_STATE.user?.id)return;
+   picker.replaceChildren(new Option("Избери профил",""));
+   for(const p of data||[])picker.add(new Option((p.full_name||"Без име")+(p.id===actor?" (Ти)":""),p.id));
+   picker.value=previous;status.textContent="";
+  }catch{showMessage(status,"Профилите не се заредиха. Натисни „Обнови“.");}
+  finally{busy=false;update();if(canManagePostSection())await loadAddresses();}
+ }
+ picker.onchange=()=>{input.value="";status.textContent="";void loadAddresses();};
+ $("mos-staff-refresh").onclick=()=>void loadProfiles();
+ add.onclick=async()=>{
+  if(busy||!canManagePostSection()||!picker.value)return;
+  const target=picker.value;let address;
+  try{address=mosStaffAddress(input.value);}catch(error){showMessage(status,error.message);return;}
+  busy=true;update();
+  try{
+   const {data,error}=await supabaseClient.from("mos_staff_addresses").insert({profile_id:target,address}).select("address");
+   if(error||data?.length!==1)throw Error(error?.code==="23505"?"Адресът вече е свързан с този профил.":"Адресът не можа да бъде добавен.");
+   input.value="";showMessage(status,"Адресът е свързан с профила.",true);await mosRefreshStaffAddressLabel();
+  }catch(error){showMessage(status,error.message);}
+  finally{busy=false;update();if(canManagePostSection())await loadAddresses();}
+ };
+ document.addEventListener("click",event=>{if(event.target.closest('[data-admin-tab="mailboxes"]')){if(!canManagePostSection()){event.preventDefault();event.stopImmediatePropagation();syncPostAdminAccess();}else void loadProfiles();}},true);
  syncPostAdminAccess();
 }
 
@@ -629,6 +702,7 @@ function showLoggedOutMenu() {
   if ($("user-menu")) $("user-menu").hidden = true;
   if ($("admin-panel-nav-link")) $("admin-panel-nav-link").hidden = true;
   if ($("staff-mail-nav-link")) $("staff-mail-nav-link").hidden = true;
+  if($("mos-profile-staff-address")){$("mos-profile-staff-address").hidden=true;$("mos-profile-staff-address").textContent="";}
   resetAccess();
   syncMemberAccess();
   syncSettingsAccess();
@@ -771,10 +845,11 @@ function mosRenderProfileCard(user,profile){
   const avatar=document.createElement("span");avatar.id="mos-profile-avatar";avatar.setAttribute("aria-hidden","true");
   const textBox=document.createElement("div");textBox.id="mos-profile-text";
   const roleNode=document.createElement("small");roleNode.id="mos-profile-role";
+  const staffLine=document.createElement("small");staffLine.id="mos-profile-staff-address";staffLine.hidden=true;staffLine.style.cssText="font-size:11px;color:#0f4c81;overflow-wrap:anywhere;max-width:235px";
   const shortcuts=document.createElement("div");shortcuts.id="mos-profile-links";
   for(const id of ["admin-panel-nav-link","staff-mail-nav-link"]){const link=$(id);if(link)shortcuts.append(link);}
   const photoButton=document.createElement("button");photoButton.type="button";photoButton.className="login-button";photoButton.id="mos-my-photo";photoButton.textContent="Профилна снимка";photoButton.onclick=()=>{const current=window.MOS_STATE?.user;if(current)void mosAvatarDialog(current.id,window.MOS_STATE.profile?.full_name||current.user_metadata?.name);};shortcuts.append(photoButton);
-  textBox.append(name,roleNode,shortcuts);card.append(avatar,textBox,logout);menu.append(card);
+  textBox.append(name,roleNode,staffLine,shortcuts);card.append(avatar,textBox,logout);menu.append(card);
  }
  const initials=display.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||"").join("").toLocaleUpperCase("bg-BG");
  mosAvatarPaint($("mos-profile-avatar"),mosOwnAvatar.id===user.id?mosOwnAvatar.src:null,initials||"МОС");
@@ -799,6 +874,7 @@ function showLoggedInMenu(user, profile, permissions, mailboxes) {
   window.MOS_STATE.user = user;
   window.MOS_STATE.profile = profile;
   window.MOS_STATE.loading = false;
+  void mosRefreshStaffAddressLabel(user.id);
   void refreshMosOwnAvatar();
   void mosRefreshStorage();
 
@@ -808,8 +884,7 @@ function showLoggedInMenu(user, profile, permissions, mailboxes) {
   }
 
   if ($("staff-mail-nav-link")) {
-    $("staff-mail-nav-link").hidden =
-      !permissions.staff_mail_access;
+    $("staff-mail-nav-link").hidden = true;
   }
 
   updateAdminNavigation();
@@ -864,9 +939,9 @@ if(location.origin==="https://www.mossliven.com" && !location.hash.includes("=")
   location.replace(MOS_CONFIG.siteUrl+"/"+location.search+location.hash);
 }
 const portalParam = new URLSearchParams(location.search).get("portal");
-const portal = ["admin","mail","google","editor"].includes(portalParam) ? portalParam : "site";
+const portal = ["admin","google","editor"].includes(portalParam) ? portalParam : "site";
 const portalHref = name => name === "site" ? "/" : "/?portal=" + name;
-const privateTab = portal === "admin" || portal === "mail" || portal === "editor";
+const privateTab = portal === "admin" || portal === "editor";
 const returnKey = "mos-google-tab";
 function takeGoogleReturn() {
   try {
@@ -903,7 +978,7 @@ function renderPortal() {
   const admin = portal === "admin";
   const allowed = admin ? window.MOS_ACCESS.adminPanel : window.MOS_ACCESS.staffMail;
   $("admin-panel-nav-link").hidden = admin || !window.MOS_ACCESS.adminPanel;
-  $("staff-mail-nav-link").hidden = !admin || !window.MOS_ACCESS.staffMail;
+  $("staff-mail-nav-link").hidden = true;
   if (!allowed) {
     showPortalGate("Профилът ти няма достъп до тази страница.");
     return;
@@ -919,16 +994,7 @@ function mosStaffAddress(value){
 // The former internal mailbox UI has been retired. Archived data is not deleted.
 async function mosLoadMailboxManager(){}
 async function loadAdminDelegationCard(){}
-async function renderMail(){
- const container=$("staff-mailbox-list");
- if(!container||!window.MOS_ACCESS.staffMail)return;
- const intro=container.closest(".access-card")?.querySelector("p:not(.eyebrow)");
- if(intro)intro.textContent="Служебната поща вече се обслужва от Purelymail.";
- container.replaceChildren();container.classList.remove("admin-empty");
- const note=mediaNode("p","Влез с твоя служебен имейл @mossliven.com и паролата за Purelymail.");
- const link=mediaNode("a","Отвори служебната поща");link.className="button button-primary";link.href="https://inbox.purelymail.com/";link.target="_blank";link.rel="noopener noreferrer";
- container.append(note,link);
-}
+async function renderMail(){}
 function mosSetupResponsiveHeader(){
  const header=document.querySelector("header.header"),nav=header?.querySelector(".navigation");
  if(!header||!nav)return;
@@ -948,7 +1014,7 @@ function mosSetupResponsiveHeader(){
 function setupPortals() {
   const panel = $("admin-panel-nav-link"), mail = $("staff-mail-nav-link");
   separateLink(panel, "admin");
-  separateLink(mail, "mail"); mail.href="https://inbox.purelymail.com/"; mail.rel="noopener noreferrer";
+  if(mail){mail.hidden=true;mail.removeAttribute("href");mail.removeAttribute("target");mail.removeAttribute("data-page");mail.setAttribute("aria-hidden","true");mail.style.setProperty("display","none","important");}
   const google = $("google-login");
   google.addEventListener("click", () => {
     if (portal === "site") {
@@ -957,15 +1023,14 @@ function setupPortals() {
       link.click();
       showMessage($("login-message"), "Входът продължава в нов раздел.", true);
     } else {
-      const returnToMail=portal==="mail" || (portal==="google" && mosGoogleReturnPortal==="mail");
-      location.assign(googleCallback+(returnToMail?"&return=mail":""));
+      location.assign(googleCallback);
     }
   });
   if (portal === "site") {
     const oldPage = () => {
       const key = location.hash.slice(1);
       if (key === encodeURIComponent("админ-панел")) location.replace(portalHref("admin"));
-      if (key === encodeURIComponent("служебна-поща")) location.replace(portalHref("mail"));
+      if (key === encodeURIComponent("служебна-поща")) history.replaceState(null,"","/");
     };
     oldPage();
     window.addEventListener("hashchange",oldPage);
@@ -1010,8 +1075,8 @@ async function handleAuthenticatedUser(user) {
     if(revision!==authRevision)return;
     const permissions = await getUserPermissions(profile);
     const grants=await supabaseClient.rpc("mos_editor_grants");
-    // The external login page is available to every approved member; Purelymail handles mailbox authentication.
-    permissions.staff_mail_access=true;
+    // Mailbox login is separate. This website never opens the provider.
+    permissions.staff_mail_access=false;
     if (revision !== authRevision) return;
     sectionEditorGrants=grants.error?{}:(grants.data||{});
     showLoggedInMenu(user,profile,permissions,[]);
@@ -1025,7 +1090,7 @@ async function handleAuthenticatedUser(user) {
   }
   if (returningFromGoogle || portal === "google") {
     returningFromGoogle = false;
-    const target = portal==="google"&&mosGoogleReturnPortal==="mail" ? "mail" : destination(window.MOS_ACCESS);
+    const target = destination(window.MOS_ACCESS);
     if (target !== "site" || portal === "google") {
       location.replace(portalHref(target));
       return;
@@ -1692,7 +1757,7 @@ function drawAdminProfile(data){
       ["Видим на публичния сайт",m.is_visible_on_website],["Ред на показване",m.display_order],["Последна промяна",adminProfileDate(m.updated_at)]
     ]);
   }else result.append(mediaNode("p","Няма допълнителни данни за екипа."));
-  // Mailboxes are managed separately in Purelymail.
+  // Staff addresses are managed separately by the super administrator.
   const labels=["Административен панел","Служебна поща","Новини","Събития","Инициативи","Галерия","Екип","Документи","Регистрации","Управление на членове","Известия","Дневник на действията"];
   if(u){
     adminProfileSection(result,"Записани индивидуални права",PERMISSION_KEYS.map((key,i)=>[labels[i]||key,u[key]===true]).filter((_,i)=>PERMISSION_KEYS[i]!=="staff_mail_access").concat([["Създадени",adminProfileDate(u.created_at)],["Последна промяна",adminProfileDate(u.updated_at)]]));
@@ -1958,7 +2023,7 @@ function setupRoles(){
   });
   save.addEventListener("click", async()=>{
     const person=window.MOS_STATE.members.find(m=>m.id===select.value);
-    const mailOnly=!!document.querySelector('[data-admin-section="mailboxes"]:not([hidden])');
+    const mailOnly=false;
     const chosen=mailOnly?assignedRoleKey(person):picker.value,chosenBase=roleBase(chosen);
     if(save.disabled || !editablePerson(person) || person.id!==readyMember || !allowedRank(chosen) || (chosen==="admin_mos"&&assignedRoleKey(person)!=="admin_mos"&&!isSuperAdmin()))return;
     const rights={};
@@ -3410,7 +3475,7 @@ if("serviceWorker" in navigator){
   if(!card){
    card=document.createElement('section');card.id='mos-site-lock-control';
    card.style.cssText='margin:12px 0 24px;padding:22px;border:1px solid #dce6ee;border-radius:16px;background:#fff;color:#102747';
-   card.innerHTML='<h3 style="margin:0 0 10px">Управление на достъпа</h3><p style="margin:0 0 12px">Статус: <strong data-lock-status></strong></p><p style="font-size:14px;line-height:1.5;margin:0 0 16px">Заключва сайта и панела за останалите. Пощата в Purelymail се управлява отделно и остава достъпна с нейните данни за вход.</p><button type="button" class="button button-primary" data-lock-button></button><p role="status" style="margin:10px 0 0"></p>';
+   card.innerHTML='<h3 style="margin:0 0 10px">Управление на достъпа</h3><p style="margin:0 0 12px">Статус: <strong data-lock-status></strong></p><p style="font-size:14px;line-height:1.5;margin:0 0 16px">Заключва сайта и панела за останалите. Външните пощенски кутии се управляват отделно.</p><button type="button" class="button button-primary" data-lock-button></button><p role="status" style="margin:10px 0 0"></p>';
    dash.prepend(card);
    card.querySelector('button').onclick=async()=>{
     if(changing||!last?.can_manage)return;
@@ -3452,7 +3517,7 @@ if("serviceWorker" in navigator){
  const side=document.querySelector('.admin-sidebar'),dash=document.querySelector('[data-admin-section="dashboard"]');if(!side||!dash)return;
  const shortcuts=document.createElement('section');shortcuts.id='mos-workspace-actions';shortcuts.innerHTML='<h3>Бързи действия</h3><div class="workspace-shortcuts"></div>';dash.append(shortcuts);
  const target=shortcuts.querySelector('.workspace-shortcuts');
- const defs=[['news','＋','Управление на новини'],['events','▣','Управление на събития'],['members','♙','Членове и права'],['mailboxes','✉','Пощи'],['documents','▱','Документи']];
+ const defs=[['news','＋','Управление на новини'],['events','▣','Управление на събития'],['members','♙','Членове и права'],['mailboxes','✉','Служебни адреси'],['documents','▱','Документи']];
  for(const [key,mark,label] of defs){const tab=side.querySelector('[data-admin-tab="'+key+'"]');if(!tab)continue;const b=document.createElement('button');b.type='button';b.className='workspace-shortcut';b.dataset.gotoSection=key;const icon=document.createElement('span');icon.textContent=mark;icon.setAttribute('aria-hidden','true');const text=document.createElement('span');text.textContent=label;b.append(icon,text);b.onclick=()=>{if(!tab.hidden&&!tab.disabled)tab.click()};target.append(b);}
  function syncShortcuts(){let shown=0;for(const b of target.children){const tab=side.querySelector('[data-admin-tab="'+b.dataset.gotoSection+'"]');const allowed=!!tab&&!tab.hidden&&!tab.disabled;if(b.hidden===allowed)b.hidden=!allowed;if(allowed)shown++;}shortcuts.hidden=shown===0;}
  function syncOrder(){
