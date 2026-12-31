@@ -762,21 +762,22 @@ function mosChooseAvatarFile(cb){
  input.onchange=async()=>{try{if(input.files?.[0])await cb(await mosAvatarFile(input.files[0]));}catch(e){alert(e.message||"Снимката не можа да бъде записана.");}finally{input.remove();}};
  input.addEventListener("cancel",()=>input.remove(),{once:true});input.click();
 }
+function mosCanManageAvatar(){const p=window.MOS_STATE?.profile;return p?.status==="approved"&&roleKey(p)==="super_admin";}
 async function mosAvatarDialog(target,name){
- const actor=window.MOS_STATE?.user?.id;if(!actor||mosAvatarDialogPending||document.querySelector(".mos-avatar-dialog[open]"))return;
+ const actor=window.MOS_STATE?.user?.id;const self=actor===target;if(!actor||(!self&&!mosCanManageAvatar())||mosAvatarDialogPending||document.querySelector(".mos-avatar-dialog[open]"))return;
  mosAvatarDialogPending=true;let data,error;try{const result=await supabaseClient.rpc("mos_avatar_get",{p_target:target});data=result.data;error=result.error;}catch(e){error=e;}finally{mosAvatarDialogPending=false;}
  if(document.querySelector(".mos-avatar-dialog[open]"))return;
- if(error||!data?.can_edit||window.MOS_STATE?.user?.id!==actor){alert("Нямаш разрешение за промяна на този аватар.");return;}
- const self=actor===target;
+ const canEdit=mosCanManageAvatar()&&data?.can_edit===true;
+ if(error||!data||(!self&&!canEdit)||window.MOS_STATE?.user?.id!==actor){alert("Нямаш разрешение за достъп до тази снимка.");return;}
  const d=document.createElement("dialog");d.className="mos-avatar-dialog";d.style.cssText="margin:auto;width:min(440px,93vw);max-height:85vh;overflow:auto;padding:20px;border:1px solid #dfe7ed;border-radius:16px;background:white;color:#102747;box-sizing:border-box";document.body.append(d);
  const heading=mediaNode("h3",self?"Моята профилна снимка":"Профилна снимка · "+(name||"Потребител"));
  const portrait=mediaNode("span",mosInitials(name));portrait.style.cssText="display:grid;place-items:center;width:84px;height:84px;border-radius:50%;background:#102747;color:white;font-size:26px;font-weight:700;margin:12px auto;overflow:hidden";
  mosAvatarPaint(portrait,data.src,mosInitials(name));
- const status=mediaNode("p","Снимката се показва само на одобрени членове на МОС.");status.setAttribute("role","status");
+ const status=mediaNode("p",canEdit?"Снимката се показва само на одобрени членове на МОС.":"Само Супер администраторът може да определя профилната снимка.");status.setAttribute("role","status");
  const group=mediaNode("div");group.style.cssText="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0";
  let busy=false;
  async function save(mode,photo=null){
-  if(busy||window.MOS_STATE?.user?.id!==actor)return;busy=true;status.textContent="Записване…";
+  if(busy||!canEdit||!mosCanManageAvatar()||window.MOS_STATE?.user?.id!==actor)return;busy=true;status.textContent="Записване…";
   try{
    const r=await supabaseClient.rpc("mos_avatar_save",{p_target:target,p_mode:mode,p_photo:photo});if(r.error||!r.data)throw Error(r.error?.message||"Снимката не е записана.");
    const fresh=await supabaseClient.rpc("mos_avatar_get",{p_target:target});if(fresh.error||!fresh.data)throw Error("Обнови профила.");
@@ -785,7 +786,7 @@ async function mosAvatarDialog(target,name){
    status.textContent="Снимката е записана. Разрешението за външен подпис е изключено, докато собственикът не го включи отново.";
   }catch(e){status.textContent=e.message;}finally{busy=false;}
  }
- group.append(mediaButton("Качи снимка",()=>mosChooseAvatarFile(photo=>save("custom",photo))),mediaButton("Използвай Google",()=>save("google")),mediaButton("Само инициали",()=>save("initials")));
+ if(canEdit)group.append(mediaButton("Качи снимка",()=>mosChooseAvatarFile(photo=>save("custom",photo))),mediaButton("Използвай Google",()=>save("google")),mediaButton("Само инициали",()=>save("initials")));
  const external=document.createElement("input");external.type="checkbox";external.checked=data.external===true;external.disabled=!data.src;
  if(self){
   const label=mediaNode("label");label.style.cssText="display:flex;gap:8px;align-items:flex-start;padding:12px;background:#edf6ff;border-radius:8px";label.append(external,mediaNode("span","Разрешавам моята снимка да се вгражда в подписа при изпращане към външни имейли."));
@@ -856,6 +857,7 @@ function mosRenderProfileCard(user,profile){
  }
  const initials=display.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]||"").join("").toLocaleUpperCase("bg-BG");
  mosAvatarPaint($("mos-profile-avatar"),mosOwnAvatar.id===user.id?mosOwnAvatar.src:null,initials||"МОС");
+ const photoButton=$("mos-my-photo");if(photoButton)photoButton.textContent=profile.status==="approved"&&roleKey(profile)==="super_admin"?"Профилна снимка":"Видимост на снимката";
  name.textContent=display+" (Ти)";name.title=display+" (Ти)";
  $("mos-profile-role").textContent=role;$("mos-profile-role").title=role;
  const presence=$("mos-site-presence");if(presence&&presence.parentNode===menu)menu.insertBefore(presence,card);
@@ -1746,7 +1748,7 @@ function drawAdminProfile(data){
   result.replaceChildren();
   const p=data.profile||{},a=data.account||{},m=data.member,u=data.permissions;
   const photo=mediaNode("span",mosInitials(p.full_name));photo.style.cssText="display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:#102747;color:white;font-weight:700;margin:8px 0;overflow:hidden";result.append(photo);
-  supabaseClient.rpc("mos_avatar_get",{p_target:p.id}).then(({data:av,error})=>{if(error||!av||!photo.isConnected)return;mosAvatarPaint(photo,av.src,mosInitials(p.full_name));if(av.can_edit){const edit=mediaButton("Промени профилната снимка",()=>mosAvatarDialog(p.id,p.full_name));photo.after(edit);}}).catch(()=>{});
+  supabaseClient.rpc("mos_avatar_get",{p_target:p.id}).then(({data:av,error})=>{if(error||!av||!photo.isConnected)return;mosAvatarPaint(photo,av.src,mosInitials(p.full_name));if(av.can_edit&&mosCanManageAvatar()){const edit=mediaButton("Промени профилната снимка",()=>mosAvatarDialog(p.id,p.full_name));photo.after(edit);}}).catch(()=>{});
   adminProfileSection(result,"Профил",[
     ["Име",p.full_name],["Имейл за вход",a.email],["Роля",roleLabel(p)||p.role],["Статус",adminProfileStatus(p.status)],
     ["Идентификатор на потребителя",p.id],["Дата на профила",adminProfileDate(p.created_at)],["Телефон за вход",a.phone],
