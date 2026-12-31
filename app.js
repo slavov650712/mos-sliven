@@ -3458,15 +3458,15 @@ if("serviceWorker" in navigator){
  const gate=document.createElement('dialog');
  gate.id='mos-site-lock-gate';
  gate.style.cssText='position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:24px;background:#f3f7fb;color:#102747;box-sizing:border-box;overflow:auto';
- gate.innerHTML='<div style="min-height:75vh;display:grid;place-items:center"><section style="width:min(100%,520px);box-sizing:border-box;background:white;border:1px solid #dfe8f1;border-radius:20px;padding:32px;text-align:center;box-shadow:0 12px 40px #10274716"><h2 style="margin:0 0 16px">МОС – Сливен</h2><h1 id="mos-lock-heading" style="font-size:clamp(24px,5vw,36px)">Проверяваме достъпа…</h1><p id="mos-lock-note" style="margin:18px 0;line-height:1.6"></p><a id="mos-lock-login" class="button button-primary" href="/?portal=google" target="_blank" rel="noopener" style="display:inline-block;background:#145ba3;color:white;padding:13px 28px;border-radius:10px;text-decoration:none;font-weight:700">Вход с Google</a></section></div>';
+ gate.innerHTML='<div style="min-height:75vh;display:grid;place-items:center"><section style="width:min(100%,520px);box-sizing:border-box;background:white;border:1px solid #dfe8f1;border-radius:20px;padding:32px;text-align:center;box-shadow:0 12px 40px #10274716"><h2 style="margin:0 0 16px">МОС – Сливен</h2><h1 id="mos-lock-heading" style="font-size:clamp(24px,5vw,36px)">Проверяваме достъпа…</h1><p id="mos-lock-note" style="margin:18px 0;line-height:1.6"></p><a id="mos-lock-login" class="button button-primary" href="/?portal=google" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;gap:12px;background:#fff;color:#27323d;border:1px solid #d5dce2;padding:13px 24px;border-radius:12px;text-decoration:none;font-weight:700;box-shadow:0 3px 12px #1027470d"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.73 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.27 5.48-4.81 7.18l7.73 6C44.38 38.02 46.98 31.87 46.98 24.55z"/><path fill="#FBBC05" d="M10.53 28.59a14.41 14.41 0 0 1 0-9.18L2.56 13.22a24.05 24.05 0 0 0 0 21.56z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6C30.02 37.65 27.24 38.5 24 38.5c-6.26 0-11.57-4.23-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Вход с Google</span></a></section></div>';
  gate.addEventListener('cancel',e=>e.preventDefault());
  document.body.append(gate);
  function showGate(locked, message){
   if(googlePortal)return;
   blocked=locked;
-  gate.querySelector('#mos-lock-heading').textContent=locked?'Сайтът е временно заключен':'Проверяваме достъпа…';
+  gate.querySelector('#mos-lock-heading').textContent=locked?'Сайтът е временно затворен':'Проверяваме достъпа…';
   gate.querySelector('#mos-lock-note').textContent=message||'';
-  gate.querySelector('#mos-lock-login').hidden=!locked;
+  gate.querySelector('#mos-lock-login').hidden=!locked;gate.querySelector('#mos-lock-login').style.display=locked?'inline-flex':'none';
   if(!gate.open)gate.showModal();
  }
  function hideGate(){if(gate.open)gate.close();}
@@ -3497,10 +3497,10 @@ if("serviceWorker" in navigator){
    if(error||typeof data?.locked!=='boolean')throw Error('Проверката е недостъпна.');
    const wasBlocked=blocked;last=data;
    renderCard(data);
-   if(data.locked&&!data.can_manage){showGate(true,'Достъп имат само Супер администратор и Админ Младежки дом. Можете да влезете с упълномощен Google профил.');}
+   if(data.locked&&!data.can_manage){showGate(true,'Достъп имат само администраторите на сайта.');}
    else{blocked=false;hideGate();if(wasBlocked&&!data.locked&&!googlePortal)location.reload();}
   }catch(e){
-   if(last?.locked&&!last.can_manage)showGate(true,'Сайтът е заключен.');
+   if(last?.locked&&!last.can_manage)showGate(true,'Достъп имат само администраторите на сайта.');
    else if(!last){hideGate();}
    const card=document.getElementById('mos-site-lock-control');if(card){card.querySelector('button').disabled=true;card.querySelector('[role=status]').textContent='Статусът временно не е достъпен.';}
   }finally{busy=false;}
